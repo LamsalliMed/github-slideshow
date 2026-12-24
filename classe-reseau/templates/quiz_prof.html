@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% from "questions.html" import liste_questions %}
+{% macro bouton(etat, texte, clair=true, question="") %}
+<form method="post" action="{{ url_for('changer_etat', numero=quiz.id) }}"{% if question %} onsubmit="return confirm('{{ question }}')"{% endif %}><input type="hidden" name="etat" value="{{ etat }}"><button{% if clair %} class="clair"{% endif %}>{{ texte }}</button></form>
+{% endmacro %}
+{% block entete %}<a href="{{ url_for('prof') }}">← Retour</a>{% endblock %}
+{% block contenu %}
+<section>
+<h1>{{ quiz.titre }}</h1>
+<p class="note">{{ quiz.classe or "Toutes les classes" }} · {{ questions|length }} question(s) · {{ ["brouillon, invisible pour les élèves", "ouvert", "fermé", "correction publiée"][quiz.etat] }}</p>
+<div class="ligne">
+{% if quiz.etat == 0 %}{{ bouton(1, "Ouvrir aux élèves", false) }}
+{% elif quiz.etat == 1 %}{{ bouton(2, "Fermer le quiz", true, "Les élèves qui n’ont pas encore envoyé leurs réponses ne pourront plus le faire. Fermer ?") }}
+{% else %}{{ bouton(1, "Rouvrir") }}{% if quiz.etat == 2 %}{{ bouton(3, "Publier la correction", false) }}{% else %}{{ bouton(2, "Cacher la correction") }}{% endif %}{% endif %}
+{% if not essais %}<a class="bouton clair" href="{{ url_for('ecrire_quiz', numero=quiz.id) }}">Modifier</a>
+<form method="post" action="{{ url_for('supprimer_quiz', numero=quiz.id) }}" onsubmit="return confirm('Supprimer ce quiz ?')"><button class="clair">Supprimer</button></form>{% endif %}
+</div>
+</section>
+{% if quiz.etat %}
+<section id="resultats" data-direct>
+<h2>Résultats ({{ essais|length }}){% if moyenne is not none %} · moyenne {{ "%.2f"|format(moyenne)|replace(".", ",") }} / 20{% endif %}</h2>
+<div class="defile"><table>
+<tr><th>Élève</th><th>Classe</th><th>Note / 20</th><th>Envoi</th><th></th></tr>
+{% for e in essais %}
+<tr><td>{{ e.nom }}</td><td>{{ e.classe }}</td><td><strong>{{ "%.2f"|format(e.note)|replace(".", ",") }}</strong></td>
+<td><small>PC{{ "%02d"|format(e.poste) }} · {{ e.ip }} · {{ e.date|date }}</small></td>
+<td><form method="post" action="{{ url_for('nouvel_essai', numero=quiz.id, eleve_id=e.eleve_id) }}" onsubmit="return confirm('La note actuelle sera effacée. Continuer ?')"><button class="clair">Nouvel essai</button></form></td></tr>
+{% else %}<tr><td colspan="5">Aucune réponse pour le moment.</td></tr>{% endfor %}
+</table></div>
+</section>
+<section id="manquants" data-direct>
+<h2>N'ont pas encore répondu ({{ manquants|length }})</h2>
+<ul class="postes">{% for e in manquants %}<li>{{ e.nom }}<small>{{ e.classe }}</small></li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section id="questions" data-direct><h2>Questions et corrigé</h2>{{ liste_questions(questions) }}</section>
+{% endblock %}

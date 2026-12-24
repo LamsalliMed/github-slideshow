@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block entete %}<a href="{{ url_for('voir_quiz', numero=numero) if numero else url_for('prof') }}">← Retour</a>{% endblock %}
+{% block contenu %}
+{% if probleme %}<p class="message erreur" role="alert">{{ probleme }}</p>{% endif %}
+<form method="post" class="colonnes">
+<section>
+<h1>{{ "Modifier le quiz" if numero else "Créer un quiz" }}</h1>
+<label>Titre<input name="titre" required maxlength="80" value="{{ quiz.titre }}"></label>
+<label>Pour
+<select name="classe"><option value="">Toutes les classes</option>
+{% for c in classes %}<option {% if c == quiz.classe %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+<label class="coche"><input type="checkbox" name="melanger" {% if quiz.melanger %}checked{% endif %}> Mélanger les questions et les réponses pour chaque élève</label>
+<h2>Comment écrire les questions</h2>
+<ul>
+<li>Écrivez la question, puis une réponse par ligne.</li>
+<li><strong>*</strong> devant une bonne réponse, <strong>-</strong> devant une mauvaise.</li>
+<li>Laissez une ligne vide entre deux questions.</li>
+<li>Avec plusieurs <strong>*</strong>, l'élève doit cocher toutes les bonnes réponses.</li>
+</ul>
+<pre>Quel composant exécute les programmes ?
+* Le processeur
+- L'écran
+- Le clavier
+
+Quels sont les périphériques d'entrée ?
+* La souris
+* Le clavier
+- L'imprimante</pre>
+</section>
+<section>
+<label>Questions<textarea name="texte" rows="22" required maxlength="100000">
+{{ quiz.texte }}</textarea></label>
+<button>Enregistrer</button>
+</section>
+</form>
+{% endblock %}

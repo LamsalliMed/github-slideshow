@@ -29,6 +29,18 @@
 </article>
 {% else %}<p>Aucun travail à rendre.</p>{% endfor %}
 </section>
+{% if quiz %}
+<section>
+<h2>Quiz</h2>
+<ul class="liste">
+{% for q in quiz %}
+<li><span>{{ q.titre }}{% if q.fait %} <small>✔ Envoyé</small>{% endif %}</span>
+{% if q.etat == 3 %}<a class="bouton clair" href="{{ url_for('correction', numero=q.id) }}">Voir la correction</a>
+{% elif not q.fait %}<a class="bouton" href="{{ url_for('faire_quiz', numero=q.id) }}">Commencer</a>{% endif %}</li>
+{% endfor %}
+</ul>
+</section>
+{% endif %}
 <section>
 <h2>Mes dépôts</h2>
 <ul class="liste">

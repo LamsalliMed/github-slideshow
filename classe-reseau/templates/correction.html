@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% from "questions.html" import liste_questions %}
+{% block entete %}<a href="{{ url_for('eleve') }}">← Retour</a>{% endblock %}
+{% block contenu %}
+<section><h1>Correction : {{ quiz.titre }}</h1>{{ liste_questions(questions) }}</section>
+{% endblock %}

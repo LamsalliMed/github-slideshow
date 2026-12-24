@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block entete %}<span>{{ eleve.nom }}{% if eleve.binome %} et {{ eleve.binome }}{% endif %} · {{ eleve.classe }}</span>{% endblock %}
+{% block contenu %}
+<form method="post" id="quiz">
+<input type="hidden" name="empreinte" value="{{ empreinte }}">
+<section>
+<h1>{{ quiz.titre }}</h1>
+<p>{{ questions|length }} question(s). Un seul envoi est possible.{% if eleve.binome %} La note compte pour vous deux.{% endif %}</p>
+</section>
+{% for q in questions %}
+<section><fieldset>
+<legend>{{ loop.index }}. {{ q.enonce }}</legend>
+{% if q.plusieurs %}<p class="note">Coche toutes les bonnes réponses.</p>{% endif %}
+{% for c in q.choix %}
+<label class="coche"><input type="{{ 'checkbox' if q.plusieurs else 'radio' }}" name="q{{ q.numero }}" value="{{ loop.index0 }}"> {{ c.texte }}</label>
+{% endfor %}
+</fieldset></section>
+{% endfor %}
+<button>Envoyer mes réponses</button>
+</form>
+{% endblock %}
+{% block script %}
+<script>
+const quiz = document.getElementById("quiz");
+let envoye = false;
+quiz.addEventListener("submit", e => {
+  // On compte les questions sans réponse avant d'envoyer
+  const vides = [...quiz.querySelectorAll("fieldset")].filter(f => !f.querySelector(":checked")).length;
+  const texte = vides ? `Il reste ${vides} question(s) sans réponse. Envoyer quand même ?` : "Envoyer tes réponses ?";
+  if (envoye || !confirm(texte)) e.preventDefault(); else envoye = true;
+});
+// Évite de perdre les réponses en fermant la page par erreur
+addEventListener("beforeunload", e => { if (!envoye && quiz.querySelector(":checked")) e.preventDefault(); });
+// Signale au professeur que l'élève est toujours connecté
+setInterval(() => fetch("{{ url_for('signal') }}").catch(() => {}), 10000);
+</script>
+{% endblock %}

@@ -42,6 +42,16 @@
 </ul>
 </section>
 </div>
+<section>
+<h2>Quiz notés automatiquement</h2>
+<a class="bouton" href="{{ url_for('ecrire_quiz') }}">Créer un quiz</a>
+<ul class="liste" id="quiz" data-direct>
+{% for q in quiz %}
+<li><span>{{ q.titre }} <small>{{ q.classe or "Toutes les classes" }} · {{ ["brouillon", "ouvert", "fermé", "correction publiée"][q.etat] }} · {{ q.faits }} réponse(s)</small></span>
+<a class="bouton clair" href="{{ url_for('voir_quiz', numero=q.id) }}">Ouvrir</a></li>
+{% else %}<li>Aucun quiz.</li>{% endfor %}
+</ul>
+</section>
 <section id="connectes" data-direct>
 <h2>Élèves connectés ({{ connectes|length }})</h2>
 <ul class="postes">

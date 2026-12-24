@@ -12,7 +12,7 @@ Elle s'installe **uniquement sur le PC du professeur** (Windows 10 ou 11).
 5. Double-clic sur `lancer.bat`. Internet est nécessaire la première fois seulement.
 6. Ouvrez <http://localhost:5000/prof> et choisissez votre mot de passe.
 
-## Passer de la version 1 à la version 2
+## Installer une nouvelle version
 
 1. Fermez la fenêtre `lancer.bat`.
 2. Copiez le dossier `donnees` ailleurs, comme sauvegarde.
@@ -37,12 +37,34 @@ Les élèves choisissent ensuite leur nom dans la liste. Un nom absent de la lis
 
 Conseil : réservez une adresse IP fixe au PC du professeur pour que l'adresse ne change pas.
 
+## Quiz notés automatiquement
+
+1. « Créer un quiz » : collez vos questions. Essayez avec `exemples/quiz_structure_ordinateur.txt`.
+2. Vérifiez l'aperçu, puis « Ouvrir aux élèves ».
+3. Suivez les notes en direct, avec le taux de réussite de chaque question.
+4. « Fermer le quiz », puis « Publier la correction » si vous le souhaitez.
+
+Format : une ligne vide entre deux questions, `*` devant une bonne réponse, `-` devant une mauvaise.
+
+```
+Quels sont les périphériques d'entrée ?
+* La souris
+* Le clavier
+- L'imprimante
+```
+
+- Toutes les questions valent autant de points. S'il y a plusieurs bonnes réponses, il faut les cocher toutes, et elles seules.
+- Un seul envoi par élève. « Nouvel essai » efface la note et permet de recommencer ; pour un binôme, faites-le pour les deux élèves.
+- Avant de fermer le quiz, vérifiez que tous ont envoyé : les réponses non envoyées sont perdues.
+- Après la première réponse, le quiz ne peut plus être modifié ni supprimé.
+- La note s'affiche à l'élève une seule fois, juste après l'envoi.
+
 ## Bon à savoir
 
 - L'espace professeur s'ouvre seulement sur le PC du professeur.
 - Un élève n'a pas de mot de passe : il peut donc écrire le nom d'un autre. L'adresse IP du poste est notée à chaque dépôt pour vérifier.
-- Les notes ne sont pas montrées aux élèves : sans mot de passe, l'un pourrait voir celles d'un autre.
-- La moyenne compte seulement les devoirs notés. Un travail non rendu ne compte pas comme un zéro.
+- Les notes des devoirs ne sont pas montrées aux élèves : sans mot de passe, l'un pourrait voir celles d'un autre.
+- La moyenne compte seulement les devoirs notés et les quiz faits, avec le même poids. Un travail non rendu ne compte pas comme un zéro.
 - La liste des noms d'une classe est visible sur la page d'accueil, dans le réseau de la salle.
 - Un nouveau dépôt n'écrase jamais l'ancien : il devient `_v2`, `_v3`, etc.
 - Les élèves ne peuvent pas déposer de `.exe` ni de fichiers Office avec macros.

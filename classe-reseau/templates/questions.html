@@ -1,0 +1,9 @@
+{% macro liste_questions(questions) %}
+{% for q in questions %}
+<article>
+<p class="enonce">{{ loop.index }}. {{ q.enonce }}</p>
+{% if q.reussite is defined and q.reussite is not none %}<p class="note">Réussite : {{ q.reussite }} %</p>{% endif %}
+<ul class="choix">{% for c in q.choix %}<li {% if c.juste %}class="juste"{% endif %}>{{ "✔" if c.juste else "–" }} {{ c.texte }}</li>{% endfor %}</ul>
+</article>
+{% endfor %}
+{% endmacro %}

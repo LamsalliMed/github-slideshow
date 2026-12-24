@@ -1,0 +1,54 @@
+Quel composant exécute les instructions des programmes ?
+* Le processeur
+- Le disque dur
+- L'écran
+- L'alimentation
+
+Quelle mémoire perd son contenu quand on éteint l'ordinateur ?
+- Le disque dur
+* La mémoire vive (RAM)
+- La mémoire morte (ROM)
+- La clé USB
+
+Quels sont les périphériques d'entrée ?
+* Le clavier
+* La souris
+- L'imprimante
+* Le scanner
+
+Quel est le rôle d'un périphérique de sortie ?
+- Envoyer des données à l'ordinateur
+* Présenter les résultats à l'utilisateur
+- Refroidir le processeur
+
+Combien de bits y a-t-il dans un octet ?
+- 2
+- 4
+* 8
+- 16
+
+Quels éléments sont des logiciels ?
+* Windows
+* MS-Word
+- La carte mère
+- Le clavier
+
+Quel composant relie tous les autres ?
+- La carte graphique
+* La carte mère
+- Le lecteur DVD
+
+Quel support garde les fichiers quand l'ordinateur est éteint ?
+* Le disque dur
+- La mémoire vive (RAM)
+- L'écran
+
+Quelle est la plus grande unité ?
+- Le kilooctet (Ko)
+- Le mégaoctet (Mo)
+* Le gigaoctet (Go)
+
+Un système d'exploitation est :
+* un logiciel de base qui gère l'ordinateur
+- un périphérique de stockage
+- un composant de la carte mère

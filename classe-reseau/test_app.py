@@ -1,9 +1,11 @@
 """Tests automatiques. Commande : python -m unittest"""
 import io
 import os
+import re
 import tempfile
 import unittest
 import zipfile
+from pathlib import Path
 
 os.environ["CLASSE_DONNEES"] = tempfile.mkdtemp()
 import app as classe  # noqa: E402
@@ -136,6 +138,81 @@ class TestClasse(unittest.TestCase):
         self.assertNotIn("Encore 5 min", b.get("/signal").json["messages"])
         self.devoir("Nouveau", classe="TC1")
         self.assertNotEqual(a.get("/signal").json["etat"], etat)
+
+    # ----- Quiz -----
+    TEXTE = ("Affiche ?\n  print(1)\n* 1\n- 2\n\n\n<b>Entrées</b> ?\n*clavier\n* souris\n- écran\n")
+
+    def quiz(self, titre, etat=1, **plus):
+        r = self.prof.post("/prof/quiz/nouveau", data={
+            "titre": titre, "texte": self.TEXTE, "melanger": "on", **plus})
+        n = int(r.location.rsplit("/", 1)[1])
+        if etat:
+            self.prof.post(f"/prof/quiz/{n}/etat", data={"etat": etat})
+        return n
+
+    def repondre(self, c, n, bonnes):
+        """Coche les réponses dont le texte est dans « bonnes »."""
+        page = c.get(f"/quiz/{n}").get_data(as_text=True)
+        donnees = {"empreinte": re.search(r'name="empreinte" value="(\w+)"', page)[1]}
+        for nom, valeur, texte in re.findall(r'name="(q\d+)" value="(\d+)"> (.*?)</label>', page):
+            if texte in bonnes:
+                donnees.setdefault(nom, []).append(valeur)
+        return c.post(f"/quiz/{n}", data=donnees, follow_redirects=True).get_data(as_text=True)
+
+    def test_lire_questions(self):
+        q = classe.lire_questions(self.TEXTE.replace("\n", "\r\n"))
+        self.assertEqual(q[0]["enonce"], "Affiche ?\n  print(1)")
+        self.assertEqual([x["plusieurs"] for x in q], [False, True])
+        for faux in ("", "Q ?", "Q ?\n* a", "Q ?\n- a\n- b", "* a\n- b", "Q\n* a\n- b\nQ2\n* c\n- d"):
+            with self.assertRaises(ValueError, msg=faux):
+                classe.lire_questions(faux)
+        exemple = Path(classe.__file__).parent / "exemples/quiz_structure_ordinateur.txt"
+        self.assertEqual(len(classe.lire_questions(exemple.read_text(encoding="utf-8"))), 10)
+
+    def test_quiz_note_et_carnet(self):
+        self.prof.post("/prof/classe", data={"nom": "TCQ"})
+        n = self.quiz("Mémoire", classe="TCQ")
+        # L'ordre change selon l'élève : la correction doit rester juste pour tous
+        for i in range(8):
+            page = self.repondre(self.eleve(f"Q{i}", "TCQ"), n, {"1", "clavier", "souris"})
+            self.assertIn("soit 20 / 20", page)
+        moitie = self.eleve("Qm", "TCQ", binome="Qb")
+        self.assertIn("soit 10 / 20", self.repondre(moitie, n, {"1", "clavier"}))
+        self.assertIn("déjà été envoyé",
+                      moitie.get(f"/quiz/{n}", follow_redirects=True).get_data(as_text=True))
+        lignes = self.prof.get("/prof/classe/notes?nom=TCQ").data.decode("utf-8-sig").splitlines()
+        self.assertTrue(lignes[0].endswith(";Quiz : Mémoire;Moyenne"))
+        self.assertTrue(any(x.startswith("Qb;") and x.endswith(";10;10") for x in lignes))
+        # Quiz commencé : ni modifiable, ni supprimable
+        self.prof.post(f"/prof/quiz/{n}/supprimer")
+        self.assertEqual(self.prof.get(f"/prof/quiz/{n}/modifier").status_code, 302)
+        self.assertEqual(self.prof.get(f"/prof/quiz/{n}").status_code, 200)
+        self.prof.post(f"/prof/quiz/{n}/nouvel-essai/{self.numero('Q0')}")
+        self.assertIn("soit 0 / 20", self.repondre(self.eleve("Q0", "TCQ"), n, set()))
+
+    def test_quiz_acces(self):
+        n = self.quiz("Secret", etat=0, classe="TC1")
+        c = self.eleve("Curieux")
+        self.assertEqual(c.get(f"/quiz/{n}").status_code, 302)               # brouillon
+        self.assertEqual(c.get(f"/quiz/{n}/correction").status_code, 404)
+        self.prof.post(f"/prof/quiz/{n}/etat", data={"etat": 1})
+        page = c.get(f"/quiz/{n}").get_data(as_text=True)
+        self.assertNotIn("juste", page)                     # rien ne trahit la réponse
+        self.assertIn("&lt;b&gt;", page)
+        self.assertEqual(self.eleve("X", "TC2").get(f"/quiz/{n}").status_code, 302)
+        self.assertEqual(c.get(f"/quiz/{n}/correction").status_code, 404)
+        # Le quiz change pendant que la page est ouverte
+        self.prof.post(f"/prof/quiz/{n}/modifier", data={"titre": "S", "texte": "A\n* b\n- c"})
+        r = c.post(f"/quiz/{n}", data={"empreinte": "ancienne"}, follow_redirects=True)
+        self.assertIn("a modifié le quiz", r.get_data(as_text=True))
+        self.prof.post(f"/prof/quiz/{n}/etat", data={"etat": 3})
+        self.assertIn("juste", c.get(f"/quiz/{n}/correction").get_data(as_text=True))
+
+    def test_quiz_mal_ecrit(self):
+        r = self.prof.post("/prof/quiz/nouveau", data={"titre": "T", "texte": "Ma question\n- a\n- b"})
+        page = r.get_data(as_text=True)
+        self.assertIn("marquez la bonne réponse", page)
+        self.assertIn("Ma question\n- a", page)             # le texte n'est pas perdu
 
 
 if __name__ == "__main__":

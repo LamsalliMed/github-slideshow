@@ -4,8 +4,10 @@ Ce programme tourne sur le PC du professeur (le serveur).
 Les élèves ouvrent l'adresse affichée au démarrage dans leur navigateur.
 """
 import csv
+import hashlib
 import io
 import os
+import random
 import re
 import secrets
 import socket
@@ -71,7 +73,15 @@ CREATE TABLE IF NOT EXISTS notes (
     PRIMARY KEY (devoir_id, eleve_id));
 CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY, texte TEXT, classe TEXT, date TEXT);
+CREATE TABLE IF NOT EXISTS quiz (
+    id INTEGER PRIMARY KEY, titre TEXT, classe TEXT, texte TEXT,
+    melanger INTEGER, etat INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS essais (
+    quiz_id INTEGER, eleve_id INTEGER, justes TEXT, note REAL,
+    poste INTEGER, ip TEXT, date TEXT, PRIMARY KEY (quiz_id, eleve_id));
 """
+# Les quatre états d'un quiz
+BROUILLON, OUVERT, FERME, CORRIGE = 0, 1, 2, 3
 # Colonnes ajoutées dans la version 2 : (table, colonne)
 NOUVELLES_COLONNES = [("eleves", "binome_id"), ("depots", "binome_id")]
 
@@ -201,7 +211,9 @@ def etat_classe(classe):
                      (classe,)).fetchone()
     d = bd().execute("SELECT group_concat(id) FROM devoirs "
                      "WHERE ouvert=1 AND classe IN ('', ?)", (classe,)).fetchone()
-    return f"{p[0]}-{p[1]}-{d[0]}"
+    q = bd().execute("SELECT group_concat(id || ':' || etat) FROM quiz "
+                     "WHERE etat IN (1, 3) AND classe IN ('', ?)", (classe,)).fetchone()
+    return f"{p[0]}-{p[1]}-{d[0]}-{q[0]}"
 
 
 @app.template_filter("taille")
@@ -298,6 +310,11 @@ def eleve():
     return render_template(
         "eleve.html", eleve=g.eleve,
         messages=messages_pour(classe), etat=etat_classe(classe),
+        quiz=bd().execute(
+            """SELECT quiz.*, EXISTS (SELECT 1 FROM essais WHERE quiz_id = quiz.id
+                 AND eleve_id=?) AS fait
+               FROM quiz WHERE etat IN (1, 3) AND classe IN ('', ?) ORDER BY id DESC""",
+            (g.eleve["id"], classe)).fetchall(),
         partages=bd().execute(
             "SELECT * FROM partages WHERE classe IN ('', ?) ORDER BY id DESC", (classe,)),
         devoirs=bd().execute(
@@ -442,6 +459,9 @@ def prof():
                LEFT JOIN eleves b ON b.id = e.binome_id
                WHERE e.vu>? ORDER BY e.poste, e.nom""", (time.time() - 60,)).fetchall(),
         messages=bd().execute("SELECT * FROM messages ORDER BY id DESC").fetchall(),
+        quiz=bd().execute(
+            """SELECT quiz.*, (SELECT COUNT(*) FROM essais WHERE quiz_id = quiz.id) AS faits
+               FROM quiz ORDER BY id DESC""").fetchall(),
         partages=bd().execute("SELECT * FROM partages ORDER BY id DESC").fetchall(),
         devoirs=bd().execute(
             """SELECT devoirs.*, (SELECT COUNT(*) FROM eleves WHERE EXISTS
@@ -664,9 +684,10 @@ def importer_eleves():
 @prof_requis
 def retirer_eleve(numero):
     e = bd().execute("SELECT * FROM eleves WHERE id=?", (numero,)).fetchone() or abort(404)
-    if bd().execute("SELECT 1 FROM depots WHERE ? IN (eleve_id, binome_id)",
-                    (numero,)).fetchone():
-        flash(f"{e['nom']} a déjà rendu un travail : impossible de le retirer.", "erreur")
+    if bd().execute("""SELECT 1 FROM depots WHERE ? IN (eleve_id, binome_id)
+                       UNION SELECT 1 FROM essais WHERE eleve_id=?""",
+                    (numero, numero)).fetchone():
+        flash(f"{e['nom']} a déjà rendu un travail ou un quiz : impossible de le retirer.", "erreur")
     else:
         with bd():
             bd().execute("UPDATE eleves SET binome_id=NULL WHERE binome_id=?", (numero,))
@@ -687,19 +708,26 @@ def virgule(nombre):
 @app.get("/prof/classe/notes")
 @prof_requis
 def exporter_notes():
-    """Carnet de notes : une ligne par élève, une colonne par devoir."""
+    """Carnet de notes : une ligne par élève, une colonne par devoir ou quiz."""
     classe = classe_demandee()
     devoirs = bd().execute("SELECT * FROM devoirs WHERE classe IN ('', ?) ORDER BY id",
                            (classe,)).fetchall()
     notes = {(n["devoir_id"], n["eleve_id"]): n["note"]
              for n in bd().execute("SELECT * FROM notes WHERE note IS NOT NULL")}
+    # Un quiz reste hors du carnet tant qu'il est en brouillon
+    liste_quiz = bd().execute(
+        "SELECT * FROM quiz WHERE etat > 0 AND classe IN ('', ?) ORDER BY id",
+        (classe,)).fetchall()
+    essais = {(n["quiz_id"], n["eleve_id"]): n["note"]
+              for n in bd().execute("SELECT * FROM essais")}
     rendus = set()
     for d in bd().execute("SELECT devoir_id, eleve_id, binome_id FROM depots"):
         rendus |= {(d["devoir_id"], d["eleve_id"]), (d["devoir_id"], d["binome_id"])}
 
     texte = io.StringIO()
     tableau = csv.writer(texte, delimiter=";")    # « ; » : séparateur d'Excel en français
-    tableau.writerow(["Élève"] + [pour_excel(d["titre"]) for d in devoirs] + ["Moyenne"])
+    tableau.writerow(["Élève"] + [pour_excel(d["titre"]) for d in devoirs]
+                     + ["Quiz : " + q["titre"] for q in liste_quiz] + ["Moyenne"])
     for e in bd().execute("SELECT * FROM eleves WHERE classe=? ORDER BY nom", (classe,)):
         ligne, valeurs = [pour_excel(e["nom"])], []
         for d in devoirs:
@@ -709,6 +737,13 @@ def exporter_notes():
                 ligne.append(virgule(notes[repere]))
             else:
                 ligne.append("À noter" if repere in rendus else "Non rendu")
+        for q in liste_quiz:
+            note = essais.get((q["id"], e["id"]))
+            if note is None:
+                ligne.append("Non fait")
+            else:
+                valeurs.append(note)
+                ligne.append(virgule(note))
         ligne.append(virgule(sum(valeurs) / len(valeurs)) if valeurs else "")
         tableau.writerow(ligne)
     # « utf-8-sig » : pour qu'Excel affiche bien les accents et l'arabe
@@ -717,7 +752,222 @@ def exporter_notes():
 
 
 # ---------------------------------------------------------------
-# 7. MESSAGES D'ERREUR
+# 7. QUIZ
+# ---------------------------------------------------------------
+def lire_questions(texte):
+    """Transforme le texte du professeur en liste de questions.
+
+    Une ligne vide sépare deux questions. « * » marque une bonne réponse,
+    « - » une mauvaise. En cas d'erreur, ValueError explique le problème.
+    """
+    questions = []
+    blocs = re.split(r"\n[ \t]*\n", texte.replace("\r\n", "\n").strip("\n"))
+    for numero, bloc in enumerate((b for b in blocs if b.strip()), start=1):
+        enonce, choix = [], []
+        for ligne in bloc.split("\n"):
+            reponse = re.match(r"\s*([*\-–•])\s*(.+)", ligne)
+            if reponse:
+                choix.append({"texte": reponse[2].strip(), "juste": reponse[1] == "*"})
+            elif choix and ligne.strip():
+                raise ValueError(f"Question {numero} : la ligne « {ligne.strip()[:60]} » doit "
+                                 "commencer par * ou -. Laissez une ligne vide entre deux questions.")
+            else:
+                enonce.append(ligne.rstrip())
+        if not enonce:
+            raise ValueError(f"Question {numero} : il manque l'énoncé.")
+        if len(choix) < 2:
+            raise ValueError(f"Question {numero} : il faut au moins deux réponses (* ou -).")
+        nb_justes = sum(c["juste"] for c in choix)
+        if nb_justes == 0:
+            raise ValueError(f"Question {numero} : marquez la bonne réponse avec *.")
+        questions.append({"enonce": "\n".join(enonce), "choix": choix,
+                          "plusieurs": nb_justes > 1})
+    if not questions:
+        raise ValueError("Écrivez au moins une question.")
+    return questions
+
+
+def questions_pour(quiz, eleve_id):
+    """Questions dans l'ordre de cet élève.
+
+    Le hasard part toujours du même nombre pour un élève : il retrouve donc
+    le même ordre s'il recharge la page, mais son voisin en a un autre.
+    """
+    questions = lire_questions(quiz["texte"])
+    for i, q in enumerate(questions):
+        q["numero"] = i
+    if quiz["melanger"]:
+        hasard = random.Random(f"{quiz['id']}-{eleve_id}")
+        hasard.shuffle(questions)
+        for q in questions:
+            hasard.shuffle(q["choix"])
+    return questions
+
+
+def empreinte(quiz):
+    """Change si le professeur modifie le quiz pendant qu'une page est ouverte."""
+    return hashlib.sha256(f"{quiz['texte']}{quiz['melanger']}".encode()).hexdigest()[:16]
+
+
+def quiz_de_la_classe(numero, etat):
+    return bd().execute("SELECT * FROM quiz WHERE id=? AND etat=? AND classe IN ('', ?)",
+                        (numero, etat, g.eleve["classe"])).fetchone()
+
+
+# ----- Côté élève -----
+@app.route("/quiz/<int:numero>", methods=["GET", "POST"])
+@eleve_requis
+def faire_quiz(numero):
+    quiz = quiz_de_la_classe(numero, OUVERT)
+    if quiz is None:
+        flash("Ce quiz est fermé.", "erreur")
+        return redirect(url_for("eleve"))
+    # Avec un binôme, le résultat compte pour les deux élèves
+    auteurs = [n for n in (g.eleve["id"], g.eleve["binome_id"]) if n]
+    for auteur in auteurs:
+        if bd().execute("SELECT 1 FROM essais WHERE quiz_id=? AND eleve_id=?",
+                        (numero, auteur)).fetchone():
+            flash("Ce quiz a déjà été envoyé par toi ou ton binôme.", "erreur")
+            return redirect(url_for("eleve"))
+    questions = questions_pour(quiz, g.eleve["id"])
+    if request.method == "GET":
+        return render_template("quiz_eleve.html", quiz=quiz, questions=questions,
+                               eleve=g.eleve, empreinte=empreinte(quiz))
+
+    if request.form.get("empreinte") != empreinte(quiz):
+        flash("Le professeur a modifié le quiz : recommence avec la nouvelle version.", "erreur")
+        return redirect(url_for("faire_quiz", numero=numero))
+    justes = ["0"] * len(questions)
+    for q in questions:
+        cochees = set(request.form.getlist(f"q{q['numero']}"))
+        attendues = {str(i) for i, c in enumerate(q["choix"]) if c["juste"]}
+        if cochees == attendues:            # il faut toutes les bonnes, et elles seules
+            justes[q["numero"]] = "1"
+    note = round(20 * justes.count("1") / len(questions), 2)
+    try:
+        with bd():
+            for auteur in auteurs:
+                bd().execute("INSERT INTO essais VALUES (?,?,?,?,?,?,?)",
+                             (numero, auteur, "".join(justes), note, g.eleve["poste"],
+                              request.remote_addr,
+                              datetime.now().isoformat(timespec="minutes")))
+    except sqlite3.IntegrityError:          # double clic : le premier envoi compte
+        return redirect(url_for("eleve"))
+    flash(f"Quiz envoyé : {justes.count('1')} bonne(s) réponse(s) sur {len(questions)}, "
+          f"soit {virgule(note)} / 20.", "ok")
+    return redirect(url_for("eleve"))
+
+
+@app.get("/quiz/<int:numero>/correction")
+@eleve_requis
+def correction(numero):
+    quiz = quiz_de_la_classe(numero, CORRIGE) or abort(404)
+    return render_template("correction.html", quiz=quiz,
+                           questions=lire_questions(quiz["texte"]))
+
+
+# ----- Côté professeur -----
+def lire_quiz(numero):
+    return bd().execute("SELECT * FROM quiz WHERE id=?", (numero,)).fetchone() or abort(404)
+
+
+def nombre_essais(numero):
+    return bd().execute("SELECT COUNT(*) FROM essais WHERE quiz_id=?", (numero,)).fetchone()[0]
+
+
+@app.route("/prof/quiz/nouveau", methods=["GET", "POST"])
+@app.route("/prof/quiz/<int:numero>/modifier", methods=["GET", "POST"])
+@prof_requis
+def ecrire_quiz(numero=None):
+    quiz = dict(lire_quiz(numero)) if numero else {
+        "titre": "", "classe": "", "texte": "", "melanger": 1}
+    if numero and nombre_essais(numero):
+        flash("Des élèves ont déjà répondu : ce quiz ne peut plus être modifié.", "erreur")
+        return redirect(url_for("voir_quiz", numero=numero))
+    probleme = None
+    if request.method == "POST":
+        quiz.update(titre=lire_nom("titre"), classe=classe_choisie(),
+                    texte=request.form.get("texte", "")[:100000],
+                    melanger=int("melanger" in request.form))
+        try:
+            if not quiz["titre"]:
+                raise ValueError("Donnez un titre au quiz.")
+            lire_questions(quiz["texte"])
+        except ValueError as e:
+            probleme = str(e)               # on réaffiche la page sans perdre le texte
+        else:
+            valeurs = (quiz["titre"], quiz["classe"], quiz["texte"], quiz["melanger"])
+            with bd():
+                if numero:
+                    bd().execute("UPDATE quiz SET titre=?, classe=?, texte=?, melanger=? "
+                                 "WHERE id=?", (*valeurs, numero))
+                else:
+                    numero = bd().execute(
+                        "INSERT INTO quiz (titre, classe, texte, melanger) VALUES (?,?,?,?)",
+                        valeurs).lastrowid
+            flash("Quiz enregistré. Vérifiez-le ci-dessous.", "ok")
+            return redirect(url_for("voir_quiz", numero=numero))
+    return render_template("quiz_ecrire.html", quiz=quiz, numero=numero,
+                           probleme=probleme, classes=liste_classes())
+
+
+@app.get("/prof/quiz/<int:numero>")
+@prof_requis
+def voir_quiz(numero):
+    quiz = lire_quiz(numero)
+    questions = lire_questions(quiz["texte"])
+    essais = bd().execute(
+        """SELECT essais.*, nom, classe FROM essais JOIN eleves ON eleves.id = eleve_id
+           WHERE quiz_id=? ORDER BY classe, nom""", (numero,)).fetchall()
+    for i, q in enumerate(questions):       # pourcentage de réussite par question
+        q["reussite"] = (round(100 * sum(e["justes"][i] == "1" for e in essais) / len(essais))
+                         if essais else None)
+    faits = {e["eleve_id"] for e in essais}
+    concernes = bd().execute(
+        "SELECT * FROM eleves WHERE ?='' OR classe=? ORDER BY classe, nom",
+        (quiz["classe"], quiz["classe"]))
+    return render_template(
+        "quiz_prof.html", quiz=quiz, questions=questions, essais=essais,
+        moyenne=sum(e["note"] for e in essais) / len(essais) if essais else None,
+        manquants=[e for e in concernes if e["id"] not in faits])
+
+
+@app.post("/prof/quiz/<int:numero>/etat")
+@prof_requis
+def changer_etat(numero):
+    lire_quiz(numero)
+    etat = request.form.get("etat", type=int)
+    if etat not in (OUVERT, FERME, CORRIGE):
+        abort(400)
+    with bd():
+        bd().execute("UPDATE quiz SET etat=? WHERE id=?", (etat, numero))
+    return redirect(url_for("voir_quiz", numero=numero))
+
+
+@app.post("/prof/quiz/<int:numero>/nouvel-essai/<int:eleve_id>")
+@prof_requis
+def nouvel_essai(numero, eleve_id):
+    with bd():
+        bd().execute("DELETE FROM essais WHERE quiz_id=? AND eleve_id=?", (numero, eleve_id))
+    flash("Cet élève peut refaire le quiz.", "ok")
+    return redirect(url_for("voir_quiz", numero=numero))
+
+
+@app.post("/prof/quiz/<int:numero>/supprimer")
+@prof_requis
+def supprimer_quiz(numero):
+    lire_quiz(numero)
+    if nombre_essais(numero):
+        flash("Des élèves ont déjà répondu : ce quiz ne peut pas être supprimé.", "erreur")
+        return redirect(url_for("voir_quiz", numero=numero))
+    with bd():
+        bd().execute("DELETE FROM quiz WHERE id=?", (numero,))
+    flash("Quiz supprimé.", "ok")
+    return redirect(url_for("prof"))
+
+
+# ---------------------------------------------------------------
+# 8. MESSAGES D'ERREUR
 # ---------------------------------------------------------------
 @app.errorhandler(400)
 @app.errorhandler(403)
@@ -737,7 +987,7 @@ def erreur(e):
 
 
 # ---------------------------------------------------------------
-# 8. DÉMARRAGE DU SERVEUR
+# 9. DÉMARRAGE DU SERVEUR
 # ---------------------------------------------------------------
 if __name__ == "__main__":
     from waitress import serve
