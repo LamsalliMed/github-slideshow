@@ -34,7 +34,7 @@
 {{ choix_classe() }}
 <button>Créer</button>
 </form>
-<ul class="liste">
+<ul class="liste" id="devoirs" data-direct>
 {% for d in devoirs %}
 <li><span>{{ d.titre }} <small>{{ d.classe or "Toutes les classes" }} · {{ d.rendus }} rendu(s){% if not d.ouvert %} · fermé{% endif %}</small></span>
 <a class="bouton" href="{{ url_for('voir_devoir', numero=d.id) }}">Voir les travaux</a></li>
@@ -42,18 +42,38 @@
 </ul>
 </section>
 </div>
-<section>
-<h2>Élèves connectés ({{ connectes|length }}) <a class="petit" href="{{ url_for('prof') }}">Actualiser</a></h2>
+<section id="connectes" data-direct>
+<h2>Élèves connectés ({{ connectes|length }})</h2>
 <ul class="postes">
-{% for e in connectes %}<li><strong>PC{{ "%02d"|format(e.poste) }}</strong>{{ e.nom }}<small>{{ e.classe }} · {{ e.ip }}</small></li>
+{% for e in connectes %}<li><strong>PC{{ "%02d"|format(e.poste) }}</strong>{{ e.nom }}{% if e.binome %} et {{ e.binome }}{% endif %}<small>{{ e.classe }} · {{ e.ip }}</small></li>
 {% else %}<li>Personne pour le moment.</li>{% endfor %}
 </ul>
 </section>
+<div class="colonnes">
 <section>
-<h2>Classes</h2>
-<p>{{ classes|join(" · ") }}</p>
+<h2>Envoyer un message</h2>
+<form method="post" action="{{ url_for('envoyer_message') }}">
+<label>Message<input name="texte" required maxlength="500" placeholder="Il reste 10 minutes"></label>
+{{ choix_classe() }}
+<button>Envoyer</button>
+</form>
+<ul class="liste">
+{% for m in messages %}
+<li><span>{{ m.texte }} <small>{{ m.classe or "Toutes les classes" }} · {{ m.date|date }}</small></span>
+<form method="post" action="{{ url_for('effacer_message', numero=m.id) }}"><button class="clair">Effacer</button></form></li>
+{% endfor %}
+</ul>
+</section>
+<section>
+<h2>Classes et notes</h2>
+<ul class="liste">
+{% for c in classes %}
+<li><span>{{ c }}</span><a class="bouton clair" href="{{ url_for('voir_classe', nom=c) }}">Élèves et notes</a></li>
+{% endfor %}
+</ul>
 <form class="ligne" method="post" action="{{ url_for('ajouter_classe') }}">
 <input name="nom" required maxlength="30" placeholder="TC3" aria-label="Nouvelle classe"><button>Ajouter</button></form>
 <p class="note">Les travaux sont aussi rangés dans : {{ dossier }}</p>
 </section>
+</div>
 {% endblock %}

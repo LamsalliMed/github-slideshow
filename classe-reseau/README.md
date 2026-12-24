@@ -12,6 +12,18 @@ Elle s'installe **uniquement sur le PC du professeur** (Windows 10 ou 11).
 5. Double-clic sur `lancer.bat`. Internet est nécessaire la première fois seulement.
 6. Ouvrez <http://localhost:5000/prof> et choisissez votre mot de passe.
 
+## Passer de la version 1 à la version 2
+
+1. Fermez la fenêtre `lancer.bat`.
+2. Copiez le dossier `donnees` ailleurs, comme sauvegarde.
+3. Copiez les nouveaux fichiers par-dessus les anciens et acceptez de les remplacer. **Ne supprimez pas `donnees`.**
+4. Relancez `lancer.bat` : vos fichiers, devoirs et travaux sont conservés.
+
+## Préparer les classes
+
+Dans « Classes et notes », ouvrez une classe et collez la liste des élèves (un par ligne, depuis Excel par exemple).
+Les élèves choisissent ensuite leur nom dans la liste. Un nom absent de la liste est accepté et ajouté.
+
 ## À chaque séance
 
 1. Double-clic sur `lancer.bat`. Laissez la fenêtre noire ouverte.
@@ -19,6 +31,9 @@ Elle s'installe **uniquement sur le PC du professeur** (Windows 10 ou 11).
 3. **Partager** : choisissez les fichiers et la classe.
 4. **Demander un travail** : créez un devoir, les élèves y déposent leurs fichiers.
 5. **Récupérer** : « Voir les travaux », puis « Tout récupérer (ZIP) ».
+6. **Noter** : écrivez la note sur 20 et la remarque, puis « Enregistrer les notes ». Dans un binôme, chaque élève a sa note.
+7. **Envoyer un message** : il s'affiche chez les élèves en 10 secondes environ. Pensez à l'effacer ensuite.
+8. **Carnet de notes** : « Élèves et notes », puis « Carnet de notes (Excel) ».
 
 Conseil : réservez une adresse IP fixe au PC du professeur pour que l'adresse ne change pas.
 
@@ -26,10 +41,13 @@ Conseil : réservez une adresse IP fixe au PC du professeur pour que l'adresse n
 
 - L'espace professeur s'ouvre seulement sur le PC du professeur.
 - Un élève n'a pas de mot de passe : il peut donc écrire le nom d'un autre. L'adresse IP du poste est notée à chaque dépôt pour vérifier.
+- Les notes ne sont pas montrées aux élèves : sans mot de passe, l'un pourrait voir celles d'un autre.
+- La moyenne compte seulement les devoirs notés. Un travail non rendu ne compte pas comme un zéro.
+- La liste des noms d'une classe est visible sur la page d'accueil, dans le réseau de la salle.
 - Un nouveau dépôt n'écrase jamais l'ancien : il devient `_v2`, `_v3`, etc.
 - Les élèves ne peuvent pas déposer de `.exe` ni de fichiers Office avec macros.
 - Pour une application, le navigateur peut afficher un avertissement : l'élève choisit « Conserver ». L'installer peut demander un compte administrateur.
-- Tout est dans le dossier `donnees` : copiez-le pour faire une sauvegarde. Il contient les noms des élèves, ne le publiez pas.
+- Tout est dans le dossier `donnees` : copiez-le pour faire une sauvegarde. Il contient les noms et les notes des élèves, ne le publiez pas.
 
 ## Un élève n'arrive pas à ouvrir la page ?
 

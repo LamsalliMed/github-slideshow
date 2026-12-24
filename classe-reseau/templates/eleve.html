@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% block entete %}
-<span>{{ eleve.nom }} · {{ eleve.classe }} · PC{{ "%02d"|format(eleve.poste) }}</span>
+<span>{{ eleve.nom }}{% if eleve.binome %} et {{ eleve.binome }}{% endif %} · {{ eleve.classe }} · PC{{ "%02d"|format(eleve.poste) }}</span>
 <form method="post" action="{{ url_for('quitter') }}"><button class="clair">Ce n'est pas moi / Quitter</button></form>
 {% endblock %}
 {% block contenu %}
+<div id="messages" aria-live="polite">{% for m in messages %}<p class="message prof">{{ m.texte }}</p>{% endfor %}</div>
+<p id="nouveau" class="message ok" role="status" hidden>Il y a du nouveau. <a href="{{ url_for('eleve') }}">Afficher</a></p>
 <section>
 <h2>Fichiers à télécharger</h2>
 <ul class="liste">
@@ -38,5 +40,19 @@
 </section>
 {% endblock %}
 {% block script %}
-<script>setInterval(() => fetch("{{ url_for('signal') }}").catch(() => {}), 20000);</script>
+<script>
+const etat = {{ etat|tojson }};
+setInterval(async () => {
+  try {
+    const r = await fetch("{{ url_for('signal') }}");
+    if (r.redirected) { location.reload(); return; }   // session terminée
+    const infos = await r.json();
+    document.getElementById("messages").replaceChildren(...infos.messages.map(texte => {
+      const p = document.createElement("p");
+      p.className = "message prof"; p.textContent = texte; return p;
+    }));
+    document.getElementById("nouveau").hidden = infos.etat === etat;
+  } catch (e) { /* serveur arrêté : on réessaie au prochain tour */ }
+}, 10000);
+</script>
 {% endblock %}

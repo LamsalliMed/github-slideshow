@@ -5,22 +5,27 @@
 <h1>{{ devoir.titre }}</h1>
 <p class="note">{{ devoir.classe or "Toutes les classes" }}{% if devoir.limite %} · avant le {{ devoir.limite|date }}{% endif %} · {{ "ouvert" if devoir.ouvert else "fermé" }}</p>
 <div class="ligne">
-{% if depots %}<a class="bouton" href="{{ url_for('zip_devoir', numero=devoir.id) }}">Tout récupérer (ZIP)</a>{% endif %}
+{% if travaux %}<a class="bouton" href="{{ url_for('zip_devoir', numero=devoir.id) }}">Tout récupérer (ZIP)</a>{% endif %}
 <form method="post" action="{{ url_for('ouvrir_fermer', numero=devoir.id) }}"><button class="clair">{{ "Fermer les dépôts" if devoir.ouvert else "Rouvrir les dépôts" }}</button></form>
-<a href="">Actualiser</a>
 </div>
-<div class="defile"><table>
-<tr><th>Élève</th><th>Classe</th><th>Poste</th><th>Fichier</th><th>Date</th></tr>
-{% for d in depots %}
-<tr><td>{{ d.nom }}</td><td>{{ d.classe }}</td><td>PC{{ "%02d"|format(d.poste) }} <small>{{ d.ip }}</small></td>
-<td><a href="{{ url_for('ouvrir_depot', numero=d.id) }}">{{ d.original }}</a></td>
-<td>{{ d.date|date }}{% if d.retard %} <em class="retard">En retard</em>{% endif %}</td></tr>
+<form method="post" action="{{ url_for('noter', numero=devoir.id) }}">
+<div class="defile" id="travaux" data-direct><table>
+<tr><th>Élève</th><th>Classe</th><th>Fichiers</th><th>Note / 20</th><th>Remarque</th></tr>
+{% for qui, depots in travaux.items() %}
+<tr><td>{{ depots[0].nom }}</td><td>{{ depots[0].classe }}</td>
+<td>{% for d in depots %}<div><a href="{{ url_for('ouvrir_depot', numero=d.id) }}">{{ d.original }}</a>{% if d.binome_id %} (binôme){% endif %}
+<small>PC{{ "%02d"|format(d.poste) }} · {{ d.ip }} · {{ d.date|date }}</small>{% if d.retard %} <em class="retard">En retard</em>{% endif %}</div>{% endfor %}</td>
+<td><input class="case" type="number" name="note_{{ qui }}" min="0" max="20" step="0.25" value="{{ depots[0].note if depots[0].note is not none }}" aria-label="Note de {{ depots[0].nom }}"></td>
+<td><input name="remarque_{{ qui }}" maxlength="300" value="{{ depots[0].remarque or '' }}" aria-label="Remarque pour {{ depots[0].nom }}"></td></tr>
 {% else %}<tr><td colspan="5">Aucun travail reçu.</td></tr>{% endfor %}
 </table></div>
+<p class="ligne"><button>Enregistrer les notes</button>
+{% if moyenne is not none %}<strong>Moyenne : {{ "%.2f"|format(moyenne)|replace(".", ",") }} / 20</strong>{% endif %}</p>
+<p class="note">Les notes et les remarques sont visibles par vous seul.</p>
+</form>
 </section>
-<section>
+<section id="manquants" data-direct>
 <h2>N'ont pas encore rendu ({{ manquants|length }})</h2>
-<p class="note">Seuls les élèves qui se sont déjà connectés au moins une fois apparaissent ici.</p>
 <ul class="postes">{% for e in manquants %}<li>{{ e.nom }}<small>{{ e.classe }}</small></li>{% endfor %}</ul>
 </section>
 {% endblock %}

@@ -3,6 +3,8 @@
 Ce programme tourne sur le PC du professeur (le serveur).
 Les élèves ouvrent l'adresse affichée au démarrage dans leur navigateur.
 """
+import csv
+import io
 import os
 import re
 import secrets
@@ -64,12 +66,25 @@ CREATE TABLE IF NOT EXISTS depots (
     id INTEGER PRIMARY KEY, devoir_id INTEGER, eleve_id INTEGER,
     original TEXT, chemin TEXT, poste INTEGER, ip TEXT, date TEXT,
     retard INTEGER);
+CREATE TABLE IF NOT EXISTS notes (
+    devoir_id INTEGER, eleve_id INTEGER, note REAL, remarque TEXT,
+    PRIMARY KEY (devoir_id, eleve_id));
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY, texte TEXT, classe TEXT, date TEXT);
 """
+# Colonnes ajoutées dans la version 2 : (table, colonne)
+NOUVELLES_COLONNES = [("eleves", "binome_id"), ("depots", "binome_id")]
+
+
+def cle(nom):
+    """Forme simplifiée d'un nom, pour comparer « ÉLÈVE  Ali » et « élève ali »."""
+    return " ".join((nom or "").split()).casefold()
 
 
 def ouvrir_base():
     base = sqlite3.connect(BASE, timeout=15)
     base.row_factory = sqlite3.Row      # permet d'écrire ligne["nom"]
+    base.create_function("cle", 1, cle)  # utilisable dans les requêtes SQL
     return base
 
 
@@ -78,6 +93,11 @@ def preparer_base():
     base = ouvrir_base()
     with base:
         base.executescript(SCHEMA)
+        # Mise à jour d'une base de la version 1, sans perdre les données
+        for table, colonne in NOUVELLES_COLONNES:
+            presentes = [c["name"] for c in base.execute(f"PRAGMA table_info({table})")]
+            if colonne not in presentes:
+                base.execute(f"ALTER TABLE {table} ADD COLUMN {colonne} INTEGER")
         # INSERT OR IGNORE : la clé secrète n'est créée qu'une seule fois
         nouveau = base.execute("INSERT OR IGNORE INTO reglages VALUES ('secret', ?)",
                                (secrets.token_hex(32),)).rowcount
@@ -155,6 +175,35 @@ def classe_choisie():
     return classe
 
 
+def trouver_ou_creer(nom, classe):
+    """Donne le numéro de l'élève ; il est ajouté s'il n'existe pas encore."""
+    ligne = bd().execute("SELECT id FROM eleves WHERE cle(nom)=cle(?) AND classe=?",
+                         (nom, classe)).fetchone()
+    if ligne:
+        return ligne["id"]
+    return bd().execute("INSERT INTO eleves (nom, classe) VALUES (?,?)",
+                        (nom, classe)).lastrowid
+
+
+def lire_nom(champ):
+    return " ".join(request.form.get(champ, "").split())[:80]
+
+
+def messages_pour(classe):
+    return [dict(m) for m in bd().execute(
+        "SELECT * FROM messages WHERE classe IN ('', ?) ORDER BY id DESC LIMIT 5",
+        (classe,))]
+
+
+def etat_classe(classe):
+    """Petit texte qui change dès qu'un fichier ou un devoir est modifié."""
+    p = bd().execute("SELECT COUNT(*), MAX(id) FROM partages WHERE classe IN ('', ?)",
+                     (classe,)).fetchone()
+    d = bd().execute("SELECT group_concat(id) FROM devoirs "
+                     "WHERE ouvert=1 AND classe IN ('', ?)", (classe,)).fetchone()
+    return f"{p[0]}-{p[1]}-{d[0]}"
+
+
 @app.template_filter("taille")
 def afficher_taille(octets):
     for unite in ("o", "Ko", "Mo"):
@@ -200,8 +249,10 @@ def eleve_requis(fonction):
     def verifier(*args, **kwargs):
         g.eleve = None
         if time.time() - session.get("debut", 0) < DUREE_SESSION_ELEVE:
-            g.eleve = bd().execute("SELECT * FROM eleves WHERE id=?",
-                                   (session.get("eleve"),)).fetchone()
+            g.eleve = bd().execute(
+                """SELECT e.*, b.nom AS binome FROM eleves e
+                   LEFT JOIN eleves b ON b.id = e.binome_id WHERE e.id=?""",
+                (session.get("eleve"),)).fetchone()
         if g.eleve is None:
             return redirect(url_for("accueil"))
         with bd():
@@ -217,28 +268,27 @@ def eleve_requis(fonction):
 @app.route("/", methods=["GET", "POST"])
 def accueil():
     if request.method == "POST":
-        nom = " ".join(request.form.get("nom", "").split())[:80]
+        nom, binome = lire_nom("nom"), lire_nom("binome")
         poste = request.form.get("poste", type=int)
         classe = classe_choisie()
         if not nom or not classe or not poste or not 1 <= poste <= 99:
             flash("Remplis ton nom, ta classe et ton numéro de poste.", "erreur")
             return redirect(url_for("accueil"))
+        if cle(nom) == cle(binome):
+            flash("Ton binôme doit être un autre élève.", "erreur")
+            return redirect(url_for("accueil"))
         with bd():
-            ligne = bd().execute(
-                "SELECT id FROM eleves WHERE nom=? COLLATE NOCASE AND classe=?",
-                (nom, classe)).fetchone()
-            if ligne:
-                numero = ligne["id"]
-                bd().execute("UPDATE eleves SET poste=?, ip=? WHERE id=?",
-                             (poste, request.remote_addr, numero))
-            else:
-                numero = bd().execute(
-                    "INSERT INTO eleves (nom, classe, poste, ip, vu) VALUES (?,?,?,?,?)",
-                    (nom, classe, poste, request.remote_addr, time.time())).lastrowid
+            numero = trouver_ou_creer(nom, classe)
+            numero_binome = trouver_ou_creer(binome, classe) if binome else None
+            bd().execute("UPDATE eleves SET poste=?, ip=?, vu=?, binome_id=? WHERE id=?",
+                         (poste, request.remote_addr, time.time(), numero_binome, numero))
         session["eleve"] = numero
         session["debut"] = time.time()
         return redirect(url_for("eleve"))
-    return render_template("accueil.html", classes=liste_classes())
+    noms = {classe: [] for classe in liste_classes()}
+    for e in bd().execute("SELECT nom, classe FROM eleves ORDER BY nom"):
+        noms.setdefault(e["classe"], []).append(e["nom"])
+    return render_template("accueil.html", classes=liste_classes(), noms=noms)
 
 
 @app.get("/eleve")
@@ -247,6 +297,7 @@ def eleve():
     classe = g.eleve["classe"]
     return render_template(
         "eleve.html", eleve=g.eleve,
+        messages=messages_pour(classe), etat=etat_classe(classe),
         partages=bd().execute(
             "SELECT * FROM partages WHERE classe IN ('', ?) ORDER BY id DESC", (classe,)),
         devoirs=bd().execute(
@@ -255,15 +306,21 @@ def eleve():
         depots=bd().execute(
             """SELECT depots.*, devoirs.titre FROM depots
                JOIN devoirs ON devoirs.id = devoir_id
-               WHERE eleve_id=? ORDER BY depots.id DESC""", (g.eleve["id"],)).fetchall(),
+               WHERE ? IN (eleve_id, depots.binome_id)
+               ORDER BY depots.id DESC""", (g.eleve["id"],)).fetchall(),
         extensions=",".join(sorted(EXTENSIONS_ELEVE)))
 
 
 @app.get("/signal")
 @eleve_requis
 def signal():
-    """Appelé toutes les 20 s par la page élève : « je suis connecté »."""
-    return "", 204
+    """Appelé toutes les 10 s par la page élève : « je suis connecté ».
+
+    La réponse contient les messages du professeur et l'état de la classe.
+    """
+    classe = g.eleve["classe"]
+    return {"messages": [m["texte"] for m in messages_pour(classe)],
+            "etat": etat_classe(classe)}
 
 
 @app.get("/fichier/<int:numero>")
@@ -304,7 +361,10 @@ def deposer(numero):
     dossier.mkdir(parents=True, exist_ok=True)
     for f in fichiers:
         original = nom_simple(f.filename)
-        debut = (f"PC{g.eleve['poste']:02d}_{nettoyer(g.eleve['nom'])}"
+        auteurs = nettoyer(g.eleve["nom"], 30)
+        if g.eleve["binome"]:
+            auteurs += "_et_" + nettoyer(g.eleve["binome"], 30)
+        debut = (f"PC{g.eleve['poste']:02d}_{auteurs}"
                  f"_{nettoyer(Path(original).stem, 40)}")
         extension = Path(original).suffix.lower()
         with verrou_fichiers:               # on réserve un nom libre
@@ -321,10 +381,10 @@ def deposer(numero):
         with bd():
             bd().execute(
                 """INSERT INTO depots (devoir_id, eleve_id, original, chemin,
-                   poste, ip, date, retard) VALUES (?,?,?,?,?,?,?,?)""",
+                   poste, ip, date, retard, binome_id) VALUES (?,?,?,?,?,?,?,?,?)""",
                 (devoir["id"], g.eleve["id"], original,
                  chemin.relative_to(TRAVAUX).as_posix(), g.eleve["poste"],
-                 request.remote_addr, maintenant, retard))
+                 request.remote_addr, maintenant, retard, g.eleve["binome_id"]))
     flash(f"Travail bien reçu : {len(fichiers)} fichier(s)."
           + (" Attention, il est en retard." if retard else ""), "ok")
     return redirect(url_for("eleve"))
@@ -377,13 +437,17 @@ def prof():
     return render_template(
         "prof.html", classes=liste_classes(),
         adresse=f"http://{adresse_locale()}:{PORT}", dossier=TRAVAUX,
-        connectes=bd().execute("SELECT * FROM eleves WHERE vu>? ORDER BY poste, nom",
-                               (time.time() - 60,)).fetchall(),
+        connectes=bd().execute(
+            """SELECT e.*, b.nom AS binome FROM eleves e
+               LEFT JOIN eleves b ON b.id = e.binome_id
+               WHERE e.vu>? ORDER BY e.poste, e.nom""", (time.time() - 60,)).fetchall(),
+        messages=bd().execute("SELECT * FROM messages ORDER BY id DESC").fetchall(),
         partages=bd().execute("SELECT * FROM partages ORDER BY id DESC").fetchall(),
         devoirs=bd().execute(
-            """SELECT devoirs.*, COUNT(DISTINCT eleve_id) AS rendus FROM devoirs
-               LEFT JOIN depots ON devoir_id = devoirs.id
-               GROUP BY devoirs.id ORDER BY devoirs.id DESC""").fetchall())
+            """SELECT devoirs.*, (SELECT COUNT(*) FROM eleves WHERE EXISTS
+                 (SELECT 1 FROM depots WHERE devoir_id = devoirs.id
+                  AND eleves.id IN (eleve_id, depots.binome_id))) AS rendus
+               FROM devoirs ORDER BY devoirs.id DESC""").fetchall())
 
 
 @app.post("/prof/partager")
@@ -452,16 +516,45 @@ def lire_devoir(numero):
 @prof_requis
 def voir_devoir(numero):
     devoir = lire_devoir(numero)
+    # Une ligne par élève : dans un binôme, chacun a sa propre note
+    travaux = {}
+    for d in bd().execute(
+            """SELECT depots.*, e.id AS qui, e.nom, e.classe, notes.note, notes.remarque
+               FROM depots JOIN eleves e ON e.id IN (depots.eleve_id, depots.binome_id)
+               LEFT JOIN notes ON notes.devoir_id = depots.devoir_id
+                    AND notes.eleve_id = e.id
+               WHERE depots.devoir_id=? ORDER BY e.classe, e.nom, depots.id""", (numero,)):
+        travaux.setdefault(d["qui"], []).append(d)
+    notes = [t[0]["note"] for t in travaux.values() if t[0]["note"] is not None]
+    concernes = bd().execute(
+        "SELECT * FROM eleves WHERE ?='' OR classe=? ORDER BY classe, nom",
+        (devoir["classe"], devoir["classe"]))
     return render_template(
-        "devoir.html", devoir=devoir,
-        depots=bd().execute(
-            """SELECT depots.*, eleves.nom, eleves.classe FROM depots
-               JOIN eleves ON eleves.id = eleve_id WHERE devoir_id=?
-               ORDER BY eleves.classe, eleves.nom, depots.id""", (numero,)).fetchall(),
-        manquants=bd().execute(
-            """SELECT * FROM eleves WHERE (?='' OR classe=?) AND id NOT IN
-               (SELECT eleve_id FROM depots WHERE devoir_id=?) ORDER BY classe, nom""",
-            (devoir["classe"], devoir["classe"], numero)).fetchall())
+        "devoir.html", devoir=devoir, travaux=travaux,
+        moyenne=sum(notes) / len(notes) if notes else None,
+        manquants=[e for e in concernes if e["id"] not in travaux])
+
+
+@app.post("/prof/devoir/<int:numero>/notes")
+@prof_requis
+def noter(numero):
+    lire_devoir(numero)
+    with bd():                              # tout est enregistré, ou rien
+        for champ, valeur in request.form.items():
+            if not re.fullmatch(r"note_\d+", champ):
+                continue
+            eleve_id = int(champ[5:])
+            remarque = request.form.get(f"remarque_{eleve_id}", "").strip()[:300]
+            try:
+                note = float(valeur.replace(",", ".")) if valeur.strip() else None
+            except ValueError:
+                abort(400)
+            if note is not None and not 0 <= note <= 20:
+                abort(400)
+            bd().execute("INSERT OR REPLACE INTO notes VALUES (?,?,?,?)",
+                         (numero, eleve_id, note, remarque))
+    flash("Notes enregistrées.", "ok")
+    return redirect(url_for("voir_devoir", numero=numero))
 
 
 @app.post("/prof/devoir/<int:numero>/ouvrir-fermer")
@@ -504,15 +597,123 @@ def zip_devoir(numero):
                      download_name=f"{nettoyer(devoir['titre'])}.zip")
 
 
+@app.post("/prof/message")
+@prof_requis
+def envoyer_message():
+    texte = request.form.get("texte", "").strip()[:500]
+    if texte:
+        with bd():
+            bd().execute("INSERT INTO messages (texte, classe, date) VALUES (?,?,?)",
+                         (texte, classe_choisie(),
+                          datetime.now().isoformat(timespec="minutes")))
+        flash("Message envoyé : il s'affiche chez les élèves en 10 secondes environ.", "ok")
+    return redirect(url_for("prof"))
+
+
+@app.post("/prof/message/<int:numero>/effacer")
+@prof_requis
+def effacer_message(numero):
+    with bd():
+        bd().execute("DELETE FROM messages WHERE id=?", (numero,))
+    return redirect(url_for("prof"))
+
+
+# ----- Classes, listes d'élèves et carnet de notes -----
 @app.post("/prof/classe")
 @prof_requis
 def ajouter_classe():
-    nom = " ".join(request.form.get("nom", "").split())[:30]
+    nom = lire_nom("nom")[:30]
     if nom:
         with bd():
             bd().execute("INSERT OR IGNORE INTO classes VALUES (?)", (nom,))
         flash(f"Classe {nom} ajoutée.", "ok")
     return redirect(url_for("prof"))
+
+
+def classe_demandee():
+    """Lit la classe dans l'adresse : /prof/classe?nom=TC1"""
+    nom = request.args.get("nom", "")
+    return nom if nom in liste_classes() else abort(404)
+
+
+@app.get("/prof/classe")
+@prof_requis
+def voir_classe():
+    classe = classe_demandee()
+    return render_template("classe.html", classe=classe, eleves=bd().execute(
+        "SELECT * FROM eleves WHERE classe=? ORDER BY nom", (classe,)).fetchall())
+
+
+@app.post("/prof/classe/eleves")
+@prof_requis
+def importer_eleves():
+    classe = classe_demandee()
+    # Un élève par ligne ; un copier-coller depuis Excel fonctionne aussi
+    noms = [" ".join(ligne.split())[:80]
+            for ligne in request.form.get("liste", "").splitlines()]
+    avant = bd().execute("SELECT COUNT(*) FROM eleves").fetchone()[0]
+    with bd():
+        for nom in filter(None, noms):
+            trouver_ou_creer(nom, classe)
+    apres = bd().execute("SELECT COUNT(*) FROM eleves").fetchone()[0]
+    flash(f"{apres - avant} élève(s) ajouté(s).", "ok")
+    return redirect(url_for("voir_classe", nom=classe))
+
+
+@app.post("/prof/eleve/<int:numero>/retirer")
+@prof_requis
+def retirer_eleve(numero):
+    e = bd().execute("SELECT * FROM eleves WHERE id=?", (numero,)).fetchone() or abort(404)
+    if bd().execute("SELECT 1 FROM depots WHERE ? IN (eleve_id, binome_id)",
+                    (numero,)).fetchone():
+        flash(f"{e['nom']} a déjà rendu un travail : impossible de le retirer.", "erreur")
+    else:
+        with bd():
+            bd().execute("UPDATE eleves SET binome_id=NULL WHERE binome_id=?", (numero,))
+            bd().execute("DELETE FROM eleves WHERE id=?", (numero,))
+        flash(f"{e['nom']} retiré de la liste.", "ok")
+    return redirect(url_for("voir_classe", nom=e["classe"]))
+
+
+def pour_excel(texte):
+    """Empêche Excel de prendre un nom comme « =A1 » pour une formule."""
+    return "'" + texte if texte.startswith(("=", "+", "-", "@")) else texte
+
+
+def virgule(nombre):
+    return f"{nombre:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+@app.get("/prof/classe/notes")
+@prof_requis
+def exporter_notes():
+    """Carnet de notes : une ligne par élève, une colonne par devoir."""
+    classe = classe_demandee()
+    devoirs = bd().execute("SELECT * FROM devoirs WHERE classe IN ('', ?) ORDER BY id",
+                           (classe,)).fetchall()
+    notes = {(n["devoir_id"], n["eleve_id"]): n["note"]
+             for n in bd().execute("SELECT * FROM notes WHERE note IS NOT NULL")}
+    rendus = set()
+    for d in bd().execute("SELECT devoir_id, eleve_id, binome_id FROM depots"):
+        rendus |= {(d["devoir_id"], d["eleve_id"]), (d["devoir_id"], d["binome_id"])}
+
+    texte = io.StringIO()
+    tableau = csv.writer(texte, delimiter=";")    # « ; » : séparateur d'Excel en français
+    tableau.writerow(["Élève"] + [pour_excel(d["titre"]) for d in devoirs] + ["Moyenne"])
+    for e in bd().execute("SELECT * FROM eleves WHERE classe=? ORDER BY nom", (classe,)):
+        ligne, valeurs = [pour_excel(e["nom"])], []
+        for d in devoirs:
+            repere = (d["id"], e["id"])
+            if repere in notes:
+                valeurs.append(notes[repere])
+                ligne.append(virgule(notes[repere]))
+            else:
+                ligne.append("À noter" if repere in rendus else "Non rendu")
+        ligne.append(virgule(sum(valeurs) / len(valeurs)) if valeurs else "")
+        tableau.writerow(ligne)
+    # « utf-8-sig » : pour qu'Excel affiche bien les accents et l'arabe
+    return send_file(io.BytesIO(texte.getvalue().encode("utf-8-sig")), mimetype="text/csv",
+                     as_attachment=True, download_name=f"Notes_{nettoyer(classe)}.csv")
 
 
 # ---------------------------------------------------------------

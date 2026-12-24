@@ -20,6 +20,28 @@ document.querySelectorAll("form[enctype]").forEach(f => f.addEventListener("subm
   const b = f.querySelector("button"); b.disabled = true; b.textContent = "Envoi en cours…";
 }));
 </script>
+<script>
+// Actualisation automatique : on relit la page et on remplace les zones data-direct
+const zones = document.querySelectorAll("[data-direct]");
+if (zones.length) setInterval(async () => {
+  try {
+    const r = await fetch(location.href);
+    const neuve = new DOMParser().parseFromString(await r.text(), "text/html");
+    document.querySelectorAll("[data-direct]").forEach(z => {
+      const n = neuve.getElementById(z.id);
+      // On ne touche pas à une zone où le professeur est en train d'écrire
+      if (n && !z.dataset.modifie && !z.contains(document.activeElement)
+          && n.innerHTML !== z.dataset.source) {
+        z.innerHTML = n.innerHTML; z.dataset.source = n.innerHTML;
+      }
+    });
+  } catch (e) { /* serveur arrêté : on réessaie au prochain tour */ }
+}, 10000);
+zones.forEach(z => {
+  z.dataset.source = z.innerHTML;
+  z.addEventListener("input", () => z.dataset.modifie = "1");
+});
+</script>
 {% block script %}{% endblock %}
 </body>
 </html>

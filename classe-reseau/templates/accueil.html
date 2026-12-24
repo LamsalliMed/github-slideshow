@@ -3,15 +3,28 @@
 <section class="etroit">
 <h1>Bienvenue</h1>
 <form method="post">
-<label>Nom et prénom <small>(en binôme : écrivez les deux noms)</small>
-<input name="nom" required maxlength="80" autocomplete="off" autofocus></label>
 <label>Classe
-<select name="classe" required><option value="">Choisir…</option>
+<select name="classe" required autofocus><option value="">Choisir…</option>
 {% for c in classes %}<option>{{ c }}</option>{% endfor %}</select></label>
+<label>Nom et prénom <small>(écris le début, puis choisis dans la liste)</small>
+<input name="nom" required maxlength="80" autocomplete="off" list="noms"></label>
+<label>Binôme <small>(seulement si vous êtes deux)</small>
+<input name="binome" maxlength="80" autocomplete="off" list="noms"></label>
+<datalist id="noms"></datalist>
 <label>Numéro du poste
 <input name="poste" type="number" min="1" max="99" required autocomplete="off"></label>
 <button>Entrer</button>
 </form>
 <p class="note">Le professeur voit ton nom, ton poste et les fichiers que tu déposes.</p>
 </section>
+{% endblock %}
+{% block script %}
+<script>
+// Quand la classe change, on propose seulement les noms de cette classe
+const noms = {{ noms|tojson }}, choix = document.querySelector("select");
+function proposer() {
+  document.getElementById("noms").replaceChildren(...(noms[choix.value] || []).map(n => new Option(n, n)));
+}
+choix.addEventListener("change", proposer); proposer();
+</script>
 {% endblock %}

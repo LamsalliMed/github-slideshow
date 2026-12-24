@@ -40,3 +40,6 @@ article { border-top: 1px solid var(--trait); padding: 14px 0; }
 .defile { overflow-x: auto; margin-top: 16px; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--trait); }
+.prof { background: #fff6d8; border-color: #b98700; font-size: 1.15rem; font-weight: 600; white-space: pre-line; }
+.case { width: 90px; }
+[hidden] { display: none; }

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block entete %}<a href="{{ url_for('prof') }}">← Retour</a>{% endblock %}
+{% block contenu %}
+<div class="colonnes">
+<section>
+<h1>Classe {{ classe }} ({{ eleves|length }} élèves)</h1>
+<a class="bouton" href="{{ url_for('exporter_notes', nom=classe) }}">Carnet de notes (Excel)</a>
+<ul class="liste">
+{% for e in eleves %}
+<li><span>{{ e.nom }}</span>
+<form method="post" action="{{ url_for('retirer_eleve', numero=e.id) }}"><button class="clair" aria-label="Retirer {{ e.nom }}">Retirer</button></form></li>
+{% else %}<li>Aucun élève pour le moment.</li>{% endfor %}
+</ul>
+</section>
+<section>
+<h2>Ajouter des élèves</h2>
+<form method="post" action="{{ url_for('importer_eleves', nom=classe) }}">
+<label>Un élève par ligne <small>(vous pouvez copier-coller depuis Excel)</small>
+<textarea name="liste" rows="12" required></textarea></label>
+<button>Ajouter</button>
+</form>
+</section>
+</div>
+{% endblock %}
