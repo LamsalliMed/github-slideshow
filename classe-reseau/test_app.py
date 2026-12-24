@@ -214,6 +214,61 @@ class TestClasse(unittest.TestCase):
         self.assertIn("marquez la bonne réponse", page)
         self.assertIn("Ma question\n- a", page)             # le texte n'est pas perdu
 
+    QUATRE = ("Affiche ?\nx = 5\nprint(x)\n= Mémoire vive\n= 3,5\n\n"
+              "Relie\n+ a => A\n+ b -> B\n+ aa => A\n\n"
+              "Ordre\n> un\n> deux\n> trois\n\nQCM\n* oui\n- non")
+
+    def test_types_lecture(self):
+        q = classe.lire_questions(self.QUATRE)
+        self.assertEqual([x["type"] for x in q], ["ecrite", "relier", "ordre", "qcm"])
+        self.assertEqual(q[0]["enonce"], "Affiche ?\nx = 5\nprint(x)")
+        self.assertEqual(q[1]["paires"], [["a", "A"], ["b", "B"], ["aa", "A"]])
+        for faux in ("Q\n+ a", "Q\n+ a => A", "Q\n> seul", "= 5", "Q\n= 5\nautre", "Q\n="):
+            with self.assertRaises(ValueError, msg=faux):
+                classe.lire_questions(faux)
+        exemple = Path(classe.__file__).parent / "exemples/quiz_algorithmique_4_types.txt"
+        self.assertEqual({x["type"] for x in classe.lire_questions(
+            exemple.read_text(encoding="utf-8"))}, {"qcm", "ecrite", "relier", "ordre"})
+
+    def test_types_correction(self):
+        q = classe.lire_questions(self.QUATRE)[0]
+        for bon in ("memoire  VIVE.", "3.5", "Mémoire vive"):
+            self.assertTrue(classe.est_juste(q, [bon]), bon)
+        for mauvais in ("", "vive", "35", "."):
+            self.assertFalse(classe.est_juste(q, [mauvais]), mauvais)
+        # L'ordre affiché ne doit jamais donner la réponse, même sans mélange
+        for eleve in range(50):
+            _, relier, ordre, _ = classe.questions_pour(
+                {"id": 1, "texte": self.QUATRE, "melanger": 0}, eleve)
+            self.assertNotEqual(ordre["melange"], ordre["etapes"])
+            place = {t: str(i) for i, t in enumerate(ordre["melange"])}
+            bon = [place[t] for t in ordre["etapes"]]
+            self.assertTrue(classe.est_juste(ordre, bon))
+            self.assertFalse(classe.est_juste(ordre, ["0", "1", "2"]))
+            self.assertFalse(classe.est_juste(ordre, bon[:2]))
+            d = {t: str(i) for i, t in enumerate(relier["droites"])}
+            self.assertTrue(classe.est_juste(relier, [d["A"], d["B"], d["A"]]))
+            self.assertFalse(classe.est_juste(relier, [d["A"], d["A"], d["A"]]))
+            self.assertFalse(classe.est_juste(relier, ["", "x", "9"]))
+
+    def test_accepter_une_reponse(self):
+        n = self.quiz("Écrit", classe="TC1", texte="Q1 ?\n= RAM\n\nQ2 ?\n= CPU")
+        def envoyer(nom, r1):
+            c = self.eleve(nom)
+            page = c.get(f"/quiz/{n}").get_data(as_text=True)
+            self.assertNotIn("RAM", page)
+            e = re.search(r'name="empreinte" value="(\w+)"', page)[1]
+            return c.post(f"/quiz/{n}", data={"empreinte": e, "q0": r1, "q1": "cpu"},
+                          follow_redirects=True).get_data(as_text=True)
+        self.assertIn("soit 10 / 20", envoyer("Ecrit1", "Mémoire vive"))
+        self.assertIn("soit 10 / 20", envoyer("Ecrit2", "disque"))
+        self.assertIn("Mémoire vive", self.prof.get(f"/prof/quiz/{n}").get_data(as_text=True))
+        r = self.prof.post(f"/prof/quiz/{n}/accepter/0", data={"texte": "Mémoire vive"},
+                           follow_redirects=True).get_data(as_text=True)
+        self.assertIn("1 note(s) recalculée(s)", r)
+        self.assertIn("20,00", r)
+        self.assertIn("soit 20 / 20", envoyer("Ecrit3", "memoire vive"))   # vaut pour la suite
+
 
 if __name__ == "__main__":
     unittest.main()

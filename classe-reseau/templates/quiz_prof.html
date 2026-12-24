@@ -33,5 +33,5 @@
 <ul class="postes">{% for e in manquants %}<li>{{ e.nom }}<small>{{ e.classe }}</small></li>{% endfor %}</ul>
 </section>
 {% endif %}
-<section id="questions" data-direct><h2>Questions et corrigé</h2>{{ liste_questions(questions) }}</section>
+<section id="questions" data-direct><h2>Questions et corrigé</h2>{{ liste_questions(questions, quiz) }}</section>
 {% endblock %}

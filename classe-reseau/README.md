@@ -44,16 +44,20 @@ Conseil : réservez une adresse IP fixe au PC du professeur pour que l'adresse n
 3. Suivez les notes en direct, avec le taux de réussite de chaque question.
 4. « Fermer le quiz », puis « Publier la correction » si vous le souhaitez.
 
-Format : une ligne vide entre deux questions, `*` devant une bonne réponse, `-` devant une mauvaise.
+Laissez une ligne vide entre deux questions. Le signe devant les réponses donne le type :
 
-```
-Quels sont les périphériques d'entrée ?
-* La souris
-* Le clavier
-- L'imprimante
-```
+| Type | Signe | Exemple |
+|---|---|---|
+| QCM (ou vrai/faux) | `*` bonne, `-` mauvaise | `* Le processeur` |
+| Réponse à écrire | `=` réponse acceptée | `= 8` |
+| Relier | `+` gauche `=>` droite | `+ Clavier => Entrée` |
+| Remettre dans l'ordre | `>` étapes dans le bon ordre | `> Lire A` |
 
-- Toutes les questions valent autant de points. S'il y a plusieurs bonnes réponses, il faut les cocher toutes, et elles seules.
+Les quatre types peuvent se trouver dans le même quiz : voir `exemples/quiz_algorithmique_4_types.txt`.
+
+- **Réponse à écrire** : les majuscules, les accents et les espaces en trop ne comptent pas. Écrivez une ligne `=` par réponse possible. Si un élève donne une autre bonne réponse, cliquez sur « Accepter » dans les résultats : les notes sont recalculées.
+- **Remettre dans l'ordre** : un seul ordre est accepté. Évitez les étapes que l'on peut échanger, comme « Lire A » et « Lire B ».
+- Toutes les questions valent autant de points. Une question est juste seulement si elle est entièrement réussie.
 - Un seul envoi par élève. « Nouvel essai » efface la note et permet de recommencer ; pour un binôme, faites-le pour les deux élèves.
 - Avant de fermer le quiz, vérifiez que tous ont envoyé : les réponses non envoyées sont perdues.
 - Après la première réponse, le quiz ne peut plus être modifié ni supprimé.

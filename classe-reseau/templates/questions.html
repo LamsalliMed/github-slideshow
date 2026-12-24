@@ -1,9 +1,25 @@
-{% macro liste_questions(questions) %}
+{% macro liste_questions(questions, quiz=none) %}
 {% for q in questions %}
+{% set numero = loop.index0 %}
 <article>
 <p class="enonce">{{ loop.index }}. {{ q.enonce }}</p>
 {% if q.reussite is defined and q.reussite is not none %}<p class="note">Réussite : {{ q.reussite }} %</p>{% endif %}
+{% if q.type == "qcm" %}
 <ul class="choix">{% for c in q.choix %}<li {% if c.juste %}class="juste"{% endif %}>{{ "✔" if c.juste else "–" }} {{ c.texte }}</li>{% endfor %}</ul>
+{% elif q.type == "ecrite" %}
+<p class="juste">✔ {{ q.acceptees|join(" / ") }}</p>
+{% if quiz and q.refusees %}
+<p>Réponses comptées fausses :</p>
+<ul class="liste">{% for texte, nombre in q.refusees.values() %}
+<li><span>{{ texte }} <small>{{ nombre }} élève(s)</small></span>
+<form method="post" action="{{ url_for('accepter_reponse', numero=quiz.id, question=numero) }}"><input type="hidden" name="texte" value="{{ texte }}"><button class="clair">Accepter</button></form></li>
+{% endfor %}</ul>
+{% endif %}
+{% elif q.type == "relier" %}
+<ul class="choix">{% for gauche, droite in q.paires %}<li>{{ gauche }} → <span class="juste">{{ droite }}</span></li>{% endfor %}</ul>
+{% else %}
+<ol class="juste">{% for e in q.etapes %}<li>{{ e }}</li>{% endfor %}</ol>
+{% endif %}
 </article>
 {% endfor %}
 {% endmacro %}

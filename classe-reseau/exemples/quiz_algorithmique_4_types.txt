@@ -1,0 +1,27 @@
+Quelle instruction affiche un message en Python ?
+- input()
+* print()
+- int()
+
+Qu'affiche ce programme ?
+a = 5
+b = a + 3
+print(b)
+= 8
+= huit
+
+Relie chaque valeur à son type.
++ 12 => entier
++ 3.5 => réel
++ "Bonjour" => chaîne de caractères
++ True => booléen
+
+Remets dans l'ordre l'algorithme qui calcule un prix après une remise de 10 %.
+> Lire le prix P
+> R prend la valeur P * 10 / 100
+> F prend la valeur P - R
+> Écrire F
+
+Comment appelle-t-on un espace de la mémoire qui a un nom et une valeur ?
+= variable
+= une variable

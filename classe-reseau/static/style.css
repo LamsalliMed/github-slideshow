@@ -50,3 +50,9 @@ legend, .enonce { font-weight: 600; white-space: pre-wrap; margin: 0 0 10px; pad
 .choix { list-style: none; padding: 0; margin: 0; }
 .juste { color: #0b6b5d; font-weight: 600; }
 pre { background: var(--fond); padding: 12px; border-radius: 6px; overflow-x: auto; }
+.paire { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 4px 16px; align-items: center; max-width: 700px; }
+.etapes { padding-left: 28px; margin: 0; max-width: 700px; }
+.etapes li { padding: 6px 0; }
+.etapes li::marker { font-weight: 600; }
+.etapes li > span { display: inline-block; width: calc(100% - 120px); vertical-align: middle; overflow-wrap: anywhere; }
+.etapes button { padding: 6px 14px; }

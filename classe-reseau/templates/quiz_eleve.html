@@ -8,12 +8,32 @@
 <p>{{ questions|length }} question(s). Un seul envoi est possible.{% if eleve.binome %} La note compte pour vous deux.{% endif %}</p>
 </section>
 {% for q in questions %}
-<section><fieldset>
+<section><fieldset data-type="{{ q.type }}">
 <legend>{{ loop.index }}. {{ q.enonce }}</legend>
+{% if q.type == "qcm" %}
 {% if q.plusieurs %}<p class="note">Coche toutes les bonnes réponses.</p>{% endif %}
 {% for c in q.choix %}
 <label class="coche"><input type="{{ 'checkbox' if q.plusieurs else 'radio' }}" name="q{{ q.numero }}" value="{{ loop.index0 }}"> {{ c.texte }}</label>
 {% endfor %}
+{% elif q.type == "ecrite" %}
+<label>Ta réponse<input name="q{{ q.numero }}" maxlength="200" autocomplete="off" spellcheck="false"></label>
+{% elif q.type == "relier" %}
+<p class="note">Choisis dans chaque liste l'élément qui correspond.</p>
+{% for gauche, _ in q.paires %}
+<label class="paire"><span>{{ gauche }}</span>
+<select name="q{{ q.numero }}"><option value="">Choisir…</option>
+{% for d in q.droites %}<option value="{{ loop.index0 }}">{{ d }}</option>{% endfor %}</select></label>
+{% endfor %}
+{% else %}
+<p class="note">Utilise les flèches pour mettre les étapes dans le bon ordre.</p>
+<ol class="etapes">
+{% for e in q.melange %}
+<li><span>{{ e }}</span><input type="hidden" name="q{{ q.numero }}" value="{{ loop.index0 }}">
+<button type="button" class="clair" data-sens="-1" aria-label="Monter : {{ e }}">↑</button>
+<button type="button" class="clair" data-sens="1" aria-label="Descendre : {{ e }}">↓</button></li>
+{% endfor %}
+</ol>
+{% endif %}
 </fieldset></section>
 {% endfor %}
 <button>Envoyer mes réponses</button>
@@ -22,15 +42,37 @@
 {% block script %}
 <script>
 const quiz = document.getElementById("quiz");
-let envoye = false;
+let envoye = false, modifie = false;
+quiz.addEventListener("input", () => modifie = true);
+
+// Remettre dans l'ordre : la flèche échange l'étape avec sa voisine
+quiz.addEventListener("click", e => {
+  const bouton = e.target.closest("[data-sens]");
+  if (!bouton) return;
+  const etape = bouton.closest("li");
+  if (bouton.dataset.sens === "-1") etape.previousElementSibling?.before(etape);
+  else etape.nextElementSibling?.after(etape);
+  bouton.focus();
+  bouton.closest("fieldset").dataset.touche = "1";
+  modifie = true;
+});
+
+// Une question est-elle encore sans réponse ?
+function vide(f) {
+  if (f.dataset.type === "ecrite") return !f.querySelector("input").value.trim();
+  if (f.dataset.type === "relier") return [...f.querySelectorAll("select")].some(s => !s.value);
+  if (f.dataset.type === "ordre") return !f.dataset.touche;
+  return !f.querySelector(":checked");
+}
+
 quiz.addEventListener("submit", e => {
   // On compte les questions sans réponse avant d'envoyer
-  const vides = [...quiz.querySelectorAll("fieldset")].filter(f => !f.querySelector(":checked")).length;
-  const texte = vides ? `Il reste ${vides} question(s) sans réponse. Envoyer quand même ?` : "Envoyer tes réponses ?";
+  const vides = [...quiz.querySelectorAll("fieldset")].filter(vide).length;
+  const texte = vides ? `Il reste ${vides} question(s) sans réponse complète. Envoyer quand même ?` : "Envoyer tes réponses ?";
   if (envoye || !confirm(texte)) e.preventDefault(); else envoye = true;
 });
 // Évite de perdre les réponses en fermant la page par erreur
-addEventListener("beforeunload", e => { if (!envoye && quiz.querySelector(":checked")) e.preventDefault(); });
+addEventListener("beforeunload", e => { if (!envoye && modifie) e.preventDefault(); });
 // Signale au professeur que l'élève est toujours connecté
 setInterval(() => fetch("{{ url_for('signal') }}").catch(() => {}), 10000);
 </script>

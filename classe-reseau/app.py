@@ -6,6 +6,7 @@ Les élèves ouvrent l'adresse affichée au démarrage dans leur navigateur.
 import csv
 import hashlib
 import io
+import json
 import os
 import random
 import re
@@ -15,6 +16,7 @@ import sqlite3
 import tempfile
 import threading
 import time
+import unicodedata
 import zipfile
 from datetime import datetime, timedelta
 from functools import wraps
@@ -79,11 +81,15 @@ CREATE TABLE IF NOT EXISTS quiz (
 CREATE TABLE IF NOT EXISTS essais (
     quiz_id INTEGER, eleve_id INTEGER, justes TEXT, note REAL,
     poste INTEGER, ip TEXT, date TEXT, PRIMARY KEY (quiz_id, eleve_id));
+CREATE TABLE IF NOT EXISTS acceptees (
+    quiz_id INTEGER, question INTEGER, texte TEXT);
 """
 # Les quatre états d'un quiz
 BROUILLON, OUVERT, FERME, CORRIGE = 0, 1, 2, 3
-# Colonnes ajoutées dans la version 2 : (table, colonne)
-NOUVELLES_COLONNES = [("eleves", "binome_id"), ("depots", "binome_id")]
+# Colonnes ajoutées après la version 1 : (table, colonne, type)
+NOUVELLES_COLONNES = [("eleves", "binome_id", "INTEGER"),
+                      ("depots", "binome_id", "INTEGER"),
+                      ("essais", "ecrits", "TEXT")]
 
 
 def cle(nom):
@@ -103,11 +109,11 @@ def preparer_base():
     base = ouvrir_base()
     with base:
         base.executescript(SCHEMA)
-        # Mise à jour d'une base de la version 1, sans perdre les données
-        for table, colonne in NOUVELLES_COLONNES:
+        # Mise à jour d'une base plus ancienne, sans perdre les données
+        for table, colonne, genre in NOUVELLES_COLONNES:
             presentes = [c["name"] for c in base.execute(f"PRAGMA table_info({table})")]
             if colonne not in presentes:
-                base.execute(f"ALTER TABLE {table} ADD COLUMN {colonne} INTEGER")
+                base.execute(f"ALTER TABLE {table} ADD COLUMN {colonne} {genre}")
         # INSERT OR IGNORE : la clé secrète n'est créée qu'une seule fois
         nouveau = base.execute("INSERT OR IGNORE INTO reglages VALUES ('secret', ?)",
                                (secrets.token_hex(32),)).rowcount
@@ -754,37 +760,84 @@ def exporter_notes():
 # ---------------------------------------------------------------
 # 7. QUIZ
 # ---------------------------------------------------------------
+# Le signe placé devant une réponse indique le type de la question
+SIGNES = {"*": "qcm", "-": "qcm", "–": "qcm", "•": "qcm",
+          "=": "ecrite", "+": "relier", ">": "ordre"}
+
+
+def signe(ligne):
+    """Donne le type annoncé par le premier caractère de la ligne, ou None."""
+    ligne = ligne.strip()
+    return SIGNES.get(ligne[0]) if len(ligne) > 1 else None
+
+
 def lire_questions(texte):
     """Transforme le texte du professeur en liste de questions.
 
-    Une ligne vide sépare deux questions. « * » marque une bonne réponse,
-    « - » une mauvaise. En cas d'erreur, ValueError explique le problème.
+    Une ligne vide sépare deux questions. Signes placés devant les réponses :
+      * bonne réponse, - mauvaise réponse      -> QCM
+      = réponse acceptée                       -> réponse à écrire
+      + gauche => droite                       -> éléments à relier
+      > étape (écrites dans le bon ordre)      -> étapes à remettre dans l'ordre
+    En cas d'erreur, ValueError explique le problème.
     """
     questions = []
     blocs = re.split(r"\n[ \t]*\n", texte.replace("\r\n", "\n").strip("\n"))
     for numero, bloc in enumerate((b for b in blocs if b.strip()), start=1):
-        enonce, choix = [], []
-        for ligne in bloc.split("\n"):
-            reponse = re.match(r"\s*([*\-–•])\s*(.+)", ligne)
-            if reponse:
-                choix.append({"texte": reponse[2].strip(), "juste": reponse[1] == "*"})
-            elif choix and ligne.strip():
-                raise ValueError(f"Question {numero} : la ligne « {ligne.strip()[:60]} » doit "
-                                 "commencer par * ou -. Laissez une ligne vide entre deux questions.")
-            else:
-                enonce.append(ligne.rstrip())
-        if not enonce:
-            raise ValueError(f"Question {numero} : il manque l'énoncé.")
-        if len(choix) < 2:
-            raise ValueError(f"Question {numero} : il faut au moins deux réponses (* ou -).")
-        nb_justes = sum(c["juste"] for c in choix)
-        if nb_justes == 0:
-            raise ValueError(f"Question {numero} : marquez la bonne réponse avec *.")
-        questions.append({"enonce": "\n".join(enonce), "choix": choix,
-                          "plusieurs": nb_justes > 1})
+        try:
+            questions.append(lire_une_question(bloc.rstrip().split("\n")))
+        except ValueError as e:
+            raise ValueError(f"Question {numero} : {e}") from None
     if not questions:
         raise ValueError("Écrivez au moins une question.")
     return questions
+
+
+def lire_une_question(lignes):
+    genre = signe(lignes[-1])               # la dernière ligne donne le type
+    if genre is None:
+        raise ValueError("la dernière ligne doit être une réponse, avec un signe devant "
+                         "(* - = + ou >). Laissez une ligne vide entre deux questions.")
+    if genre == "qcm":                      # les réponses suivent la première ligne * ou -
+        debut = next(i for i, x in enumerate(lignes) if signe(x) == "qcm")
+        for ligne in lignes[debut:]:
+            if signe(ligne) != "qcm":
+                raise ValueError(f"la ligne « {ligne.strip()[:60]} » doit commencer par * ou -. "
+                                 "Laissez une ligne vide entre deux questions.")
+    else:                                   # on remonte tant que le signe est le même
+        debut = len(lignes)
+        while debut and signe(lignes[debut - 1]) == genre:
+            debut -= 1
+    enonce = "\n".join(x.rstrip() for x in lignes[:debut])
+    reponses = [x.strip()[1:].strip() for x in lignes[debut:]]
+    if not enonce.strip():
+        raise ValueError("il manque l'énoncé.")
+    question = {"type": genre, "enonce": enonce}
+
+    if genre == "qcm":
+        choix = [{"texte": texte, "juste": ligne.strip()[0] == "*"}
+                 for ligne, texte in zip(lignes[debut:], reponses)]
+        justes = sum(c["juste"] for c in choix)
+        if len(choix) < 2:
+            raise ValueError("il faut au moins deux réponses (* ou -).")
+        if justes == 0:
+            raise ValueError("marquez la bonne réponse avec *.")
+        question.update(choix=choix, plusieurs=justes > 1)
+    elif genre == "ecrite":
+        question["acceptees"] = reponses
+    elif genre == "relier":
+        paires = [[p.strip() for p in re.split(r"=>|->|→", r, maxsplit=1)] for r in reponses]
+        for paire, r in zip(paires, reponses):
+            if len(paire) != 2 or not all(paire):
+                raise ValueError(f"écrivez « {r[:60]} » sous la forme : + gauche => droite")
+        if len({droite for _, droite in paires}) < 2:
+            raise ValueError("il faut au moins deux éléments différents à droite.")
+        question["paires"] = paires
+    else:
+        if len(set(reponses)) < 2:
+            raise ValueError("il faut au moins deux étapes différentes.")
+        question["etapes"] = reponses
+    return question
 
 
 def questions_pour(quiz, eleve_id):
@@ -796,12 +849,58 @@ def questions_pour(quiz, eleve_id):
     questions = lire_questions(quiz["texte"])
     for i, q in enumerate(questions):
         q["numero"] = i
+        # Ici on mélange toujours, sinon l'ordre affiché donnerait la réponse
+        hasard = random.Random(f"{quiz['id']}-{eleve_id}-{i}")
+        if q["type"] == "relier":
+            q["droites"] = sorted({droite for _, droite in q["paires"]})
+            hasard.shuffle(q["droites"])
+        elif q["type"] == "ordre":
+            q["melange"] = list(q["etapes"])
+            while q["melange"] == q["etapes"]:
+                hasard.shuffle(q["melange"])
     if quiz["melanger"]:
         hasard = random.Random(f"{quiz['id']}-{eleve_id}")
         hasard.shuffle(questions)
         for q in questions:
-            hasard.shuffle(q["choix"])
+            if q["type"] == "qcm":
+                hasard.shuffle(q["choix"])
     return questions
+
+
+def simplifier(texte):
+    """« Mémoire  VIVE. » devient « memoire vive » : on ne juge pas la forme."""
+    texte = unicodedata.normalize("NFKD", cle(texte))
+    texte = "".join(c for c in texte if not unicodedata.combining(c))  # sans accents
+    texte = re.sub(r"(?<=\d),(?=\d)", ".", texte.replace("’", "'"))    # 3,5 = 3.5
+    return texte.rstrip(" .") or texte
+
+
+def est_juste(q, reponses, ajoutees=()):
+    """Corrige une question. reponses : ce que l'élève a envoyé pour elle."""
+    if q["type"] == "ecrite":
+        return simplifier(" ".join(reponses)) in {
+            simplifier(r) for r in (*q["acceptees"], *ajoutees)}
+    if q["type"] == "qcm":                  # il faut toutes les bonnes, et elles seules
+        return set(reponses) == {str(i) for i, c in enumerate(q["choix"]) if c["juste"]}
+    # Relier et ordre : l'élève envoie des numéros de la liste mélangée
+    liste = q["droites"] if q["type"] == "relier" else q["melange"]
+    numeros = {str(i): texte for i, texte in enumerate(liste)}
+    donnees = [numeros.get(r) for r in reponses]
+    if q["type"] == "relier":
+        return donnees == [droite for _, droite in q["paires"]]
+    return len(set(reponses)) == len(reponses) and donnees == q["etapes"]
+
+
+def note_sur_20(justes):
+    return round(20 * justes.count("1") / len(justes), 2)
+
+
+def reponses_ajoutees(numero):
+    """Réponses écrites que le professeur a acceptées après coup."""
+    ajoutees = {}
+    for r in bd().execute("SELECT * FROM acceptees WHERE quiz_id=?", (numero,)):
+        ajoutees.setdefault(r["question"], []).append(r["texte"])
+    return ajoutees
 
 
 def empreinte(quiz):
@@ -837,20 +936,24 @@ def faire_quiz(numero):
     if request.form.get("empreinte") != empreinte(quiz):
         flash("Le professeur a modifié le quiz : recommence avec la nouvelle version.", "erreur")
         return redirect(url_for("faire_quiz", numero=numero))
-    justes = ["0"] * len(questions)
+    justes, ecrits = ["0"] * len(questions), {}
+    ajoutees = reponses_ajoutees(numero)
     for q in questions:
-        cochees = set(request.form.getlist(f"q{q['numero']}"))
-        attendues = {str(i) for i, c in enumerate(q["choix"]) if c["juste"]}
-        if cochees == attendues:            # il faut toutes les bonnes, et elles seules
+        reponses = request.form.getlist(f"q{q['numero']}")
+        if q["type"] == "ecrite":           # gardée pour que le professeur la relise
+            reponses = [" ".join(" ".join(reponses).split())[:200]]
+            ecrits[q["numero"]] = reponses[0]
+        if est_juste(q, reponses, ajoutees.get(q["numero"], ())):
             justes[q["numero"]] = "1"
-    note = round(20 * justes.count("1") / len(questions), 2)
+    note = note_sur_20(justes)
     try:
         with bd():
             for auteur in auteurs:
-                bd().execute("INSERT INTO essais VALUES (?,?,?,?,?,?,?)",
+                bd().execute("INSERT INTO essais VALUES (?,?,?,?,?,?,?,?)",
                              (numero, auteur, "".join(justes), note, g.eleve["poste"],
                               request.remote_addr,
-                              datetime.now().isoformat(timespec="minutes")))
+                              datetime.now().isoformat(timespec="minutes"),
+                              json.dumps(ecrits, ensure_ascii=False)))
     except sqlite3.IntegrityError:          # double clic : le premier envoi compte
         return redirect(url_for("eleve"))
     flash(f"Quiz envoyé : {justes.count('1')} bonne(s) réponse(s) sur {len(questions)}, "
@@ -862,8 +965,11 @@ def faire_quiz(numero):
 @eleve_requis
 def correction(numero):
     quiz = quiz_de_la_classe(numero, CORRIGE) or abort(404)
-    return render_template("correction.html", quiz=quiz,
-                           questions=lire_questions(quiz["texte"]))
+    questions, ajoutees = lire_questions(quiz["texte"]), reponses_ajoutees(numero)
+    for i, q in enumerate(questions):
+        if q["type"] == "ecrite":
+            q["acceptees"] += ajoutees.get(i, [])
+    return render_template("correction.html", quiz=quiz, questions=questions)
 
 
 # ----- Côté professeur -----
@@ -919,9 +1025,18 @@ def voir_quiz(numero):
     essais = bd().execute(
         """SELECT essais.*, nom, classe FROM essais JOIN eleves ON eleves.id = eleve_id
            WHERE quiz_id=? ORDER BY classe, nom""", (numero,)).fetchall()
+    ajoutees = reponses_ajoutees(numero)
     for i, q in enumerate(questions):       # pourcentage de réussite par question
         q["reussite"] = (round(100 * sum(e["justes"][i] == "1" for e in essais) / len(essais))
                          if essais else None)
+        if q["type"] == "ecrite":
+            q["acceptees"] += ajoutees.get(i, [])
+            # Réponses comptées fausses, regroupées : {forme simple: [texte, nombre]}
+            q["refusees"] = {}
+            for e in essais:
+                ecrit = json.loads(e["ecrits"] or "{}").get(str(i), "")
+                if ecrit and e["justes"][i] == "0":
+                    q["refusees"].setdefault(simplifier(ecrit), [ecrit, 0])[1] += 1
     faits = {e["eleve_id"] for e in essais}
     concernes = bd().execute(
         "SELECT * FROM eleves WHERE ?='' OR classe=? ORDER BY classe, nom",
@@ -941,6 +1056,28 @@ def changer_etat(numero):
         abort(400)
     with bd():
         bd().execute("UPDATE quiz SET etat=? WHERE id=?", (etat, numero))
+    return redirect(url_for("voir_quiz", numero=numero))
+
+
+@app.post("/prof/quiz/<int:numero>/accepter/<int:question>")
+@prof_requis
+def accepter_reponse(numero, question):
+    """Compte juste une réponse écrite imprévue, puis recalcule les notes."""
+    questions = lire_questions(lire_quiz(numero)["texte"])
+    texte = request.form.get("texte", "").strip()[:200]
+    if question >= len(questions) or questions[question]["type"] != "ecrite" or not texte:
+        abort(400)
+    corriges = 0
+    with bd():
+        bd().execute("INSERT INTO acceptees VALUES (?,?,?)", (numero, question, texte))
+        for e in bd().execute("SELECT * FROM essais WHERE quiz_id=?", (numero,)).fetchall():
+            ecrit = json.loads(e["ecrits"] or "{}").get(str(question), "")
+            if e["justes"][question] == "0" and simplifier(ecrit) == simplifier(texte):
+                justes = e["justes"][:question] + "1" + e["justes"][question + 1:]
+                bd().execute("UPDATE essais SET justes=?, note=? WHERE quiz_id=? AND eleve_id=?",
+                             (justes, note_sur_20(justes), numero, e["eleve_id"]))
+                corriges += 1
+    flash(f"Réponse « {texte} » acceptée : {corriges} note(s) recalculée(s).", "ok")
     return redirect(url_for("voir_quiz", numero=numero))
 
 

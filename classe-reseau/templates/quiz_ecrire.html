@@ -11,24 +11,28 @@
 {% for c in classes %}<option {% if c == quiz.classe %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
 <label class="coche"><input type="checkbox" name="melanger" {% if quiz.melanger %}checked{% endif %}> Mélanger les questions et les réponses pour chaque élève</label>
 <h2>Comment écrire les questions</h2>
-<ul>
-<li>Écrivez la question, puis une réponse par ligne.</li>
-<li><strong>*</strong> devant une bonne réponse, <strong>-</strong> devant une mauvaise.</li>
-<li>Laissez une ligne vide entre deux questions.</li>
-<li>Avec plusieurs <strong>*</strong>, l'élève doit cocher toutes les bonnes réponses.</li>
-</ul>
+<p>Écrivez la question, puis une réponse par ligne avec un signe devant. Laissez une ligne vide entre deux questions. Vous pouvez mélanger les quatre types.</p>
+<h3>QCM : * bonne réponse, - mauvaise réponse</h3>
 <pre>Quel composant exécute les programmes ?
 * Le processeur
-- L'écran
-- Le clavier
-
-Quels sont les périphériques d'entrée ?
-* La souris
-* Le clavier
-- L'imprimante</pre>
+- L'écran</pre>
+<h3>Réponse à écrire : = réponse acceptée</h3>
+<pre>Combien de bits dans un octet ?
+= 8
+= huit</pre>
+<h3>Relier : + gauche =&gt; droite</h3>
+<pre>Relie chaque périphérique à son type.
++ Clavier =&gt; Entrée
++ Écran =&gt; Sortie</pre>
+<h3>Remettre dans l'ordre : &gt; étapes dans le bon ordre</h3>
+<p class="note">Un seul ordre est accepté : évitez les étapes que l'on peut échanger, comme « Lire A » et « Lire B ».</p>
+<pre>Remets l'algorithme dans l'ordre.
+&gt; Lire A
+&gt; Calculer le double de A
+&gt; Écrire le résultat</pre>
 </section>
 <section>
-<label>Questions<textarea name="texte" rows="22" required maxlength="100000">
+<label>Questions<textarea name="texte" rows="30" required maxlength="100000">
 {{ quiz.texte }}</textarea></label>
 <button>Enregistrer</button>
 </section>
