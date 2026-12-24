@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block entete %}<a href="{{ url_for('prof') }}">← Retour</a>{% endblock %}
+{% block contenu %}
+<section>
+<h1>{{ devoir.titre }}</h1>
+<p class="note">{{ devoir.classe or "Toutes les classes" }}{% if devoir.limite %} · avant le {{ devoir.limite|date }}{% endif %} · {{ "ouvert" if devoir.ouvert else "fermé" }}</p>
+<div class="ligne">
+{% if depots %}<a class="bouton" href="{{ url_for('zip_devoir', numero=devoir.id) }}">Tout récupérer (ZIP)</a>{% endif %}
+<form method="post" action="{{ url_for('ouvrir_fermer', numero=devoir.id) }}"><button class="clair">{{ "Fermer les dépôts" if devoir.ouvert else "Rouvrir les dépôts" }}</button></form>
+<a href="">Actualiser</a>
+</div>
+<div class="defile"><table>
+<tr><th>Élève</th><th>Classe</th><th>Poste</th><th>Fichier</th><th>Date</th></tr>
+{% for d in depots %}
+<tr><td>{{ d.nom }}</td><td>{{ d.classe }}</td><td>PC{{ "%02d"|format(d.poste) }} <small>{{ d.ip }}</small></td>
+<td><a href="{{ url_for('ouvrir_depot', numero=d.id) }}">{{ d.original }}</a></td>
+<td>{{ d.date|date }}{% if d.retard %} <em class="retard">En retard</em>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5">Aucun travail reçu.</td></tr>{% endfor %}
+</table></div>
+</section>
+<section>
+<h2>N'ont pas encore rendu ({{ manquants|length }})</h2>
+<p class="note">Seuls les élèves qui se sont déjà connectés au moins une fois apparaissent ici.</p>
+<ul class="postes">{% for e in manquants %}<li>{{ e.nom }}<small>{{ e.classe }}</small></li>{% endfor %}</ul>
+</section>
+{% endblock %}

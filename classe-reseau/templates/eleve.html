@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block entete %}
+<span>{{ eleve.nom }} · {{ eleve.classe }} · PC{{ "%02d"|format(eleve.poste) }}</span>
+<form method="post" action="{{ url_for('quitter') }}"><button class="clair">Ce n'est pas moi / Quitter</button></form>
+{% endblock %}
+{% block contenu %}
+<section>
+<h2>Fichiers à télécharger</h2>
+<ul class="liste">
+{% for f in partages %}
+<li><span>{{ f.nom }} <small>{{ f.taille|taille }}</small></span>
+<a class="bouton" href="{{ url_for('telecharger', numero=f.id) }}">Télécharger</a></li>
+{% else %}<li>Aucun fichier pour le moment.</li>{% endfor %}
+</ul>
+</section>
+<section>
+<h2>Travaux à rendre</h2>
+{% for d in devoirs %}
+<article>
+<h3>{{ d.titre }}</h3>
+{% if d.limite %}<p class="note">À rendre avant le {{ d.limite|date }}</p>{% endif %}
+{% if d.consigne %}<p class="consigne">{{ d.consigne }}</p>{% endif %}
+<form class="ligne" method="post" enctype="multipart/form-data" action="{{ url_for('deposer', numero=d.id) }}">
+<input type="file" name="fichiers" multiple required accept="{{ extensions }}" aria-label="Fichiers pour {{ d.titre }}">
+<button>Déposer</button>
+</form>
+</article>
+{% else %}<p>Aucun travail à rendre.</p>{% endfor %}
+</section>
+<section>
+<h2>Mes dépôts</h2>
+<ul class="liste">
+{% for d in depots %}
+<li><span>✔ {{ d.original }} <small>{{ d.titre }}, le {{ d.date|date }}</small></span>
+{% if d.retard %}<em class="retard">En retard</em>{% endif %}</li>
+{% else %}<li>Tu n'as encore rien déposé.</li>{% endfor %}
+</ul>
+</section>
+{% endblock %}
+{% block script %}
+<script>setInterval(() => fetch("{{ url_for('signal') }}").catch(() => {}), 20000);</script>
+{% endblock %}

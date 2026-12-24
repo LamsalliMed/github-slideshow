@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% macro choix_classe() %}
+<label>Pour
+<select name="classe"><option value="">Toutes les classes</option>
+{% for c in classes %}<option>{{ c }}</option>{% endfor %}</select></label>
+{% endmacro %}
+{% block entete %}
+<span>Espace professeur</span>
+<form method="post" action="{{ url_for('prof_quitter') }}"><button class="clair">Déconnexion</button></form>
+{% endblock %}
+{% block contenu %}
+<p class="adresse">Adresse à donner aux élèves : <strong>{{ adresse }}</strong></p>
+<div class="colonnes">
+<section>
+<h2>Partager des fichiers</h2>
+<form method="post" enctype="multipart/form-data" action="{{ url_for('partager') }}">
+<label>Fichiers (PDF, Word, applications…)<input type="file" name="fichiers" multiple required></label>
+{{ choix_classe() }}
+<button>Partager</button>
+</form>
+<ul class="liste">
+{% for f in partages %}
+<li><span>{{ f.nom }} <small>{{ f.taille|taille }} · {{ f.classe or "Toutes les classes" }}</small></span>
+<form method="post" action="{{ url_for('retirer', numero=f.id) }}" onsubmit="return confirm('Retirer ce fichier du partage ?')"><button class="clair">Retirer</button></form></li>
+{% else %}<li>Aucun fichier partagé.</li>{% endfor %}
+</ul>
+</section>
+<section>
+<h2>Demander un travail</h2>
+<form method="post" action="{{ url_for('creer_devoir') }}">
+<label>Titre<input name="titre" required maxlength="80" placeholder="TP Word n° 1"></label>
+<label>Consigne<textarea name="consigne" rows="2" maxlength="2000"></textarea></label>
+<label>Date limite (facultatif)<input type="datetime-local" name="limite"></label>
+{{ choix_classe() }}
+<button>Créer</button>
+</form>
+<ul class="liste">
+{% for d in devoirs %}
+<li><span>{{ d.titre }} <small>{{ d.classe or "Toutes les classes" }} · {{ d.rendus }} rendu(s){% if not d.ouvert %} · fermé{% endif %}</small></span>
+<a class="bouton" href="{{ url_for('voir_devoir', numero=d.id) }}">Voir les travaux</a></li>
+{% else %}<li>Aucun travail demandé.</li>{% endfor %}
+</ul>
+</section>
+</div>
+<section>
+<h2>Élèves connectés ({{ connectes|length }}) <a class="petit" href="{{ url_for('prof') }}">Actualiser</a></h2>
+<ul class="postes">
+{% for e in connectes %}<li><strong>PC{{ "%02d"|format(e.poste) }}</strong>{{ e.nom }}<small>{{ e.classe }} · {{ e.ip }}</small></li>
+{% else %}<li>Personne pour le moment.</li>{% endfor %}
+</ul>
+</section>
+<section>
+<h2>Classes</h2>
+<p>{{ classes|join(" · ") }}</p>
+<form class="ligne" method="post" action="{{ url_for('ajouter_classe') }}">
+<input name="nom" required maxlength="30" placeholder="TC3" aria-label="Nouvelle classe"><button>Ajouter</button></form>
+<p class="note">Les travaux sont aussi rangés dans : {{ dossier }}</p>
+</section>
+{% endblock %}

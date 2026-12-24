@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block contenu %}
+<section class="etroit">
+<h1>Espace professeur</h1>
+<form method="post">
+<label>{{ "Choisissez votre mot de passe (8 caractères au moins)" if premiere_fois else "Mot de passe" }}
+<input type="password" name="passe" required autofocus {% if premiere_fois %}minlength="8" autocomplete="new-password"{% else %}autocomplete="current-password"{% endif %}></label>
+<button>{{ "Enregistrer" if premiere_fois else "Entrer" }}</button>
+</form>
+</section>
+{% endblock %}
