@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% from "resultats.html" import barres %}
+{% macro minuteur(minutes, texte, clair=true) %}
+<form method="post" action="{{ url_for('regler_minuteur', nom=classe) }}"><input type="hidden" name="minutes" value="{{ minutes }}"><button{% if clair %} class="clair"{% endif %}>{{ texte }}</button></form>
+{% endmacro %}
+{% macro etape(numero, texte, clair=true) %}
+<form method="post" action="{{ url_for('conduire_lecon', nom=classe) }}"><input type="hidden" name="etape" value="{{ numero }}"><button{% if clair %} class="clair"{% endif %}>{{ texte }}</button></form>
+{% endmacro %}
+{% block entete %}<a href="{{ url_for('prof') }}">← Retour</a>{% endblock %}
+{% block contenu %}
+<div class="ligne titre">
+<h1>Cours en direct : {{ classe }}</h1>
+{% for c in classes if c != classe %}<a href="{{ url_for('cours', nom=c) }}">{{ c }}</a>{% endfor %}
+<a class="bouton" href="{{ url_for('projeter', nom=classe) }}" target="_blank">Ouvrir l'écran à projeter</a>
+</div>
+<div class="colonnes">
+<div>
+<section>
+<h2>Leçon</h2>
+{% if lecon %}
+<h3>{{ lecon.titre }}</h3>
+<ol class="plan">{% for e in lecon.etapes %}<li class="{{ 'faite' if loop.index0 < lecon.etape else 'actuelle' if loop.index0 == lecon.etape }}">{{ e }}{% if loop.index0 < lecon.etape %} ✔{% elif loop.index0 == lecon.etape %} <strong>← maintenant</strong>{% endif %}</li>{% endfor %}</ol>
+<div class="ligne">
+{% if lecon.etape %}{{ etape(lecon.etape - 1, "Étape précédente") }}{% endif %}
+{% if lecon.etape < lecon.etapes|length %}{{ etape(lecon.etape + 1, "Étape suivante" if lecon.etape + 1 < lecon.etapes|length else "Finir et montrer « À retenir »", false) }}{% endif %}
+<form method="post" action="{{ url_for('conduire_lecon', nom=classe) }}"><button class="clair" name="action" value="arreter">Retirer de l'écran</button></form>
+</div>
+{% else %}
+<ul class="liste">
+{% for l in lecons %}
+<li><span>{{ l.titre }} <a class="petit" href="{{ url_for('ecrire_lecon', numero=l.id, nom=classe) }}">Modifier</a></span>
+<form method="post" action="{{ url_for('conduire_lecon', nom=classe) }}"><input type="hidden" name="lecon" value="{{ l.id }}"><button name="action" value="commencer">Commencer</button></form></li>
+{% else %}<li>Aucune leçon préparée.</li>{% endfor %}
+</ul>
+<p><a class="bouton clair" href="{{ url_for('ecrire_lecon', nom=classe) }}">Préparer une leçon</a></p>
+{% endif %}
+</section>
+<section>
+<h2>Minuteur</h2>
+<p id="chrono" class="chrono" data-reste="{{ reste if reste is not none }}" hidden></p>
+<div class="ligne">
+{% if duree %}{{ minuteur(duree, "Durée de l'étape : " ~ duree ~ " min", false) }}{% endif %}
+{% for m in (5, 10, 15) if m != duree %}{{ minuteur(m, m ~ " min") }}{% endfor %}
+<form class="ligne" method="post" action="{{ url_for('regler_minuteur', nom=classe) }}"><input class="case" type="number" name="minutes" min="1" max="180" required aria-label="Autre durée en minutes"><button class="clair">Lancer</button></form>
+{% if reste is not none %}{{ minuteur(0, "Arrêter") }}{% endif %}
+</div>
+</section>
+<section>
+<h2>Interroger un élève</h2>
+{% if tirage %}<p class="tirage" role="status">{{ tirage }}</p>{% endif %}
+<form method="post" action="{{ url_for('tirer_au_sort', nom=classe) }}"><button>Tirer au sort</button></form>
+<p class="note">Parmi les élèves connectés. Chacun passe une fois avant de recommencer.</p>
+</section>
+</div>
+<div>
+<section id="questions" data-direct>
+<h2>Questions des élèves ({{ questions|length }})</h2>
+{% for q in questions %}
+<article>
+<p><strong>{{ q.nom }}</strong>{% if q.poste %} · PC{{ "%02d"|format(q.poste) }}{% endif %} <small>{{ q.date[-5:] }}</small></p>
+<p>{{ q.texte or "✋ Main levée" }}</p>
+<form method="post" action="{{ url_for('repondre_question', numero=q.id) }}">
+{% if q.texte %}
+<label>Réponse<textarea name="reponse" rows="2" maxlength="1000"></textarea></label>
+<div class="ligne"><button name="pour" value="eleve">Répondre à l'élève</button>
+<button name="pour" value="classe">Répondre à toute la classe</button>
+<button name="pour" value="oral" class="clair">Répondu à l'oral</button></div>
+{% else %}<button name="pour" value="oral" class="clair">C'est fait</button>{% endif %}
+</form>
+</article>
+{% else %}<p>Aucune question en attente.</p>{% endfor %}
+</section>
+<section>
+<h2>Sondage express</h2>
+<div id="sondage" data-direct>
+{% if sondage %}
+<h3>{{ sondage.question }}</h3>
+{{ barres(sondage) }}
+<form class="ligne" method="post" action="{{ url_for('changer_sondage', numero=sondage.id) }}">
+{% if not sondage.montrer %}<button name="action" value="montrer">{{ "Fermer et montrer les résultats" if sondage.ouvert else "Montrer les résultats" }}</button>{% endif %}
+{% if sondage.ouvert or sondage.montrer %}<button class="clair" name="action" value="fermer">{{ "Fermer sans montrer" if sondage.ouvert else "Cacher les résultats" }}</button>{% endif %}
+</form>
+{% endif %}
+</div>
+<h3 class="espace">Nouveau sondage</h3>
+<form class="ligne" method="post" action="{{ url_for('lancer_sondage', nom=classe) }}">
+<button class="clair" name="pret" value="compris">As-tu compris ?</button>
+<button class="clair" name="pret" value="vraifaux">Vrai ou faux</button>
+<button class="clair" name="pret" value="abcd">A, B, C, D</button>
+</form>
+<details><summary>Écrire ma question</summary>
+<form method="post" action="{{ url_for('lancer_sondage', nom=classe) }}">
+<label>Question<input name="question" required maxlength="200"></label>
+<label>Choix <small>(un par ligne, 8 au maximum)</small><textarea name="choix" rows="4" required></textarea></label>
+<button>Lancer</button>
+</form></details>
+</section>
+</div>
+</div>
+{% endblock %}

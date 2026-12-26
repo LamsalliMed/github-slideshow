@@ -35,10 +35,24 @@ Les élèves choisissent ensuite leur nom dans la liste. Un nom absent de la lis
 4. **Demander un travail** : créez un devoir, les élèves y déposent leurs fichiers.
 5. **Récupérer** : « Voir les travaux », puis « Tout récupérer (ZIP) ».
 6. **Noter** : écrivez la note sur 20 et la remarque, puis « Enregistrer les notes ». Dans un binôme, chaque élève a sa note.
-7. **Envoyer un message** : il s'affiche chez les élèves en 10 secondes environ. Pensez à l'effacer ensuite.
+7. **Envoyer un message** : il s'affiche chez les élèves en 5 secondes environ. Pensez à l'effacer ensuite.
 8. **Carnet de notes** : « Élèves et notes », puis « Carnet de notes (Excel) ».
 
 Conseil : réservez une adresse IP fixe au PC du professeur pour que l'adresse ne change pas.
+
+## Cours en direct
+
+En haut de l'espace professeur, cliquez sur la classe dans « Cours en direct ».
+
+- **Leçon** : préparez le titre, les objectifs, les étapes et « À retenir ». Pendant le cours, « Étape suivante » montre aux élèves où vous en êtes. « À retenir » s'affiche à la fin. Une même leçon sert pour plusieurs classes.
+- **Minuteur** : si une étape contient « (15 min) », cette durée est proposée. Changer d'étape arrête le minuteur.
+- **Questions** : un élève écrit une question ou lève la main. Répondez à lui seul, ou à toute la classe sans montrer son nom.
+- **Sondage express** : « As-tu compris ? », vrai ou faux, A/B/C/D, ou votre propre question. Il n'est pas noté.
+- **Tirage au sort** : choisit un élève connecté. Dans un binôme, c'est l'élève qui a donné son nom en premier.
+- **Écran à projeter** : une page en grand pour le vidéoprojecteur, sans nom d'élève. N'y projetez pas l'espace professeur, qui montre les noms et les notes.
+
+Les questions et les sondages s'affichent pendant la journée seulement.
+Les votes ne sont pas affichés avec les noms, mais ils sont enregistrés par élève dans `donnees/base.db`.
 
 ## Quiz notés automatiquement
 

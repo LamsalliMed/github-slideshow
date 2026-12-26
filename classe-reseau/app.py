@@ -84,6 +84,19 @@ CREATE TABLE IF NOT EXISTS essais (
     poste INTEGER, ip TEXT, date TEXT, PRIMARY KEY (quiz_id, eleve_id));
 CREATE TABLE IF NOT EXISTS acceptees (
     quiz_id INTEGER, question INTEGER, texte TEXT);
+CREATE TABLE IF NOT EXISTS lecons (
+    id INTEGER PRIMARY KEY, titre TEXT, objectifs TEXT, etapes TEXT, retenir TEXT);
+CREATE TABLE IF NOT EXISTS direct (
+    classe TEXT PRIMARY KEY, lecon_id INTEGER, etape INTEGER DEFAULT 0, fin REAL);
+CREATE TABLE IF NOT EXISTS questions (
+    id INTEGER PRIMARY KEY, eleve_id INTEGER, classe TEXT, texte TEXT, date TEXT,
+    reponse TEXT DEFAULT '', publique INTEGER DEFAULT 0, traitee INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS sondages (
+    id INTEGER PRIMARY KEY, classe TEXT, question TEXT, choix TEXT, date TEXT,
+    ouvert INTEGER DEFAULT 1, montrer INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS votes (
+    sondage_id INTEGER, eleve_id INTEGER, choix INTEGER,
+    PRIMARY KEY (sondage_id, eleve_id));
 """
 # Les quatre états d'un quiz
 BROUILLON, OUVERT, FERME, CORRIGE = 0, 1, 2, 3
@@ -274,9 +287,10 @@ def eleve_requis(fonction):
                 (session.get("eleve"),)).fetchone()
         if g.eleve is None:
             return redirect(url_for("accueil"))
-        with bd():
-            bd().execute("UPDATE eleves SET vu=? WHERE id=?",
-                         (time.time(), g.eleve["id"]))
+        if time.time() - (g.eleve["vu"] or 0) > 20:     # évite d'écrire trop souvent
+            with bd():
+                bd().execute("UPDATE eleves SET vu=? WHERE id=?",
+                             (time.time(), g.eleve["id"]))
         return fonction(*args, **kwargs)
     return verifier
 
@@ -317,6 +331,7 @@ def eleve():
     return render_template(
         "eleve.html", eleve=g.eleve,
         messages=messages_pour(classe), etat=etat_classe(classe),
+        direct=etat_direct(classe, g.eleve["id"]),
         quiz=bd().execute(
             """SELECT quiz.*, EXISTS (SELECT 1 FROM essais WHERE quiz_id = quiz.id
                  AND eleve_id=?) AS fait
@@ -338,13 +353,13 @@ def eleve():
 @app.get("/signal")
 @eleve_requis
 def signal():
-    """Appelé toutes les 10 s par la page élève : « je suis connecté ».
+    """Appelé toutes les 5 s par la page élève : « je suis connecté ».
 
     La réponse contient les messages du professeur et l'état de la classe.
     """
     classe = g.eleve["classe"]
     return {"messages": [m["texte"] for m in messages_pour(classe)],
-            "etat": etat_classe(classe)}
+            "etat": etat_classe(classe), **etat_direct(classe, g.eleve["id"])}
 
 
 @app.get("/fichier/<int:numero>")
@@ -460,6 +475,9 @@ def prof_quitter():
 def prof():
     return render_template(
         "prof.html", classes=liste_classes(),
+        attente=dict(bd().execute(
+            """SELECT classe, COUNT(*) FROM questions WHERE traitee=0 AND date LIKE ?
+               GROUP BY classe""", (aujourdhui(),)).fetchall()),
         adresse=f"http://{adresse_locale()}:{PORT}", dossier=TRAVAUX,
         connectes=bd().execute(
             """SELECT e.*, b.nom AS binome FROM eleves e
@@ -633,7 +651,7 @@ def envoyer_message():
             bd().execute("INSERT INTO messages (texte, classe, date) VALUES (?,?,?)",
                          (texte, classe_choisie(),
                           datetime.now().isoformat(timespec="minutes")))
-        flash("Message envoyé : il s'affiche chez les élèves en 10 secondes environ.", "ok")
+        flash("Message envoyé : il s'affiche chez les élèves en 5 secondes environ.", "ok")
     return redirect(url_for("prof"))
 
 
@@ -698,6 +716,8 @@ def retirer_eleve(numero):
     else:
         with bd():
             bd().execute("UPDATE eleves SET binome_id=NULL WHERE binome_id=?", (numero,))
+            bd().execute("DELETE FROM questions WHERE eleve_id=?", (numero,))
+            bd().execute("DELETE FROM votes WHERE eleve_id=?", (numero,))
             bd().execute("DELETE FROM eleves WHERE id=?", (numero,))
         flash(f"{e['nom']} retiré de la liste.", "ok")
     return redirect(url_for("voir_classe", nom=e["classe"]))
@@ -1105,7 +1125,309 @@ def supprimer_quiz(numero):
 
 
 # ---------------------------------------------------------------
-# 8. MESSAGES D'ERREUR
+# 8. COURS EN DIRECT : leçon, minuteur, questions, sondage, tirage
+# ---------------------------------------------------------------
+SONDAGES_PRETS = {
+    "compris": ("As-tu compris ?",
+                ["J'ai compris", "J'ai encore un doute", "Je n'ai pas compris"]),
+    "vraifaux": ("Vrai ou faux ?", ["Vrai", "Faux"]),
+    "abcd": ("Quelle est la bonne réponse ?", ["A", "B", "C", "D"]),
+}
+QUESTIONS_EN_ATTENTE_MAX = 3                # par élève, pour éviter les abus
+
+
+def aujourdhui():
+    """Modèle pour LIKE : toutes les heures de la journée."""
+    return datetime.now().strftime("%Y-%m-%d") + "%"
+
+
+def lignes(texte):
+    return [x.strip() for x in (texte or "").splitlines() if x.strip()]
+
+
+def lire_direct(classe):
+    """Leçon en cours dans la classe : contenu, étape actuelle, minuteur."""
+    d = bd().execute(
+        """SELECT direct.*, titre, objectifs, etapes, retenir FROM direct
+           LEFT JOIN lecons ON lecons.id = lecon_id WHERE classe=?""", (classe,)).fetchone()
+    resultat = {"lecon": None, "reste": None}
+    if d is None:
+        return resultat
+    if d["titre"] is not None:
+        etapes = lignes(d["etapes"])
+        resultat["lecon"] = {
+            "titre": d["titre"], "objectifs": lignes(d["objectifs"]), "etapes": etapes,
+            "retenir": d["retenir"], "etape": min(d["etape"], len(etapes))}
+    # Après la fin, « Temps écoulé » reste affiché pendant 2 minutes
+    if d["fin"] and d["fin"] - time.time() > -120:
+        resultat["reste"] = max(0, round(d["fin"] - time.time()))
+    return resultat
+
+
+def modifier_direct(classe, **valeurs):
+    with bd():
+        bd().execute("INSERT OR IGNORE INTO direct (classe) VALUES (?)", (classe,))
+        for colonne, valeur in valeurs.items():     # noms écrits dans ce programme
+            bd().execute(f"UPDATE direct SET {colonne}=? WHERE classe=?", (valeur, classe))
+
+
+def dernier_sondage(classe):
+    """Dernier sondage du jour, avec le nombre de votes pour chaque choix."""
+    s = bd().execute("SELECT * FROM sondages WHERE classe=? AND date LIKE ? "
+                     "ORDER BY id DESC LIMIT 1", (classe, aujourdhui())).fetchone()
+    if s is None:
+        return None
+    compte = dict(bd().execute("SELECT choix, COUNT(*) FROM votes WHERE sondage_id=? "
+                               "GROUP BY choix", (s["id"],)).fetchall())
+    total = sum(compte.values())
+    return {**dict(s), "total": total, "resultats": [
+        {"texte": texte, "votes": compte.get(i, 0),
+         "part": round(100 * compte.get(i, 0) / total) if total else 0}
+        for i, texte in enumerate(json.loads(s["choix"]))]}
+
+
+def etat_direct(classe, eleve_id=None):
+    """Ce que voit la classe. Sans eleve_id : version pour le vidéoprojecteur."""
+    direct, sondage = lire_direct(classe), dernier_sondage(classe)
+    mon_vote = None
+    if sondage and eleve_id:
+        vote = bd().execute("SELECT choix FROM votes WHERE sondage_id=? AND eleve_id=?",
+                            (sondage["id"], eleve_id)).fetchone()
+        mon_vote = vote["choix"] if vote else None
+    questions = bd().execute(
+        """SELECT * FROM questions WHERE classe=? AND date LIKE ?
+           AND (publique=1 OR eleve_id=?) ORDER BY id DESC LIMIT 10""",
+        (classe, aujourdhui(), eleve_id)).fetchall()
+    return {"reste": direct["reste"], "html": render_template(
+        "direct.html", lecon=direct["lecon"], sondage=sondage, mon_vote=mon_vote,
+        questions=questions, eleve_id=eleve_id)}
+
+
+# ----- Côté élève : ces pages répondent un court message -----
+@app.post("/question")
+@eleve_requis
+def poser_question():
+    """Un texte vide veut dire : l'élève lève la main."""
+    texte = request.form.get("texte", "").strip()[:300]
+    attente = [q["texte"] for q in bd().execute(
+        "SELECT texte FROM questions WHERE eleve_id=? AND traitee=0 AND date LIKE ?",
+        (g.eleve["id"], aujourdhui()))]
+    if not texte and "" in attente:
+        return {"message": "Ta main est déjà levée."}
+    if len(attente) >= QUESTIONS_EN_ATTENTE_MAX:
+        return {"message": "Attends d'abord la réponse à tes questions."}
+    with bd():
+        bd().execute("INSERT INTO questions (eleve_id, classe, texte, date) VALUES (?,?,?,?)",
+                     (g.eleve["id"], g.eleve["classe"], texte,
+                      datetime.now().isoformat(timespec="minutes")))
+    return {"message": "Question envoyée au professeur." if texte else "Le professeur est prévenu."}
+
+
+@app.post("/question/<int:numero>/annuler")
+@eleve_requis
+def annuler_question(numero):
+    with bd():
+        bd().execute("DELETE FROM questions WHERE id=? AND eleve_id=? AND traitee=0",
+                     (numero, g.eleve["id"]))
+    return {"message": ""}
+
+
+@app.post("/voter/<int:numero>")
+@eleve_requis
+def voter(numero):
+    s = bd().execute("SELECT * FROM sondages WHERE id=? AND classe=? AND ouvert=1",
+                     (numero, g.eleve["classe"])).fetchone()
+    choix = request.form.get("choix", type=int)
+    if s is None:
+        return {"message": "Ce sondage est terminé."}
+    if choix is None or not 0 <= choix < len(json.loads(s["choix"])):
+        abort(400)
+    with bd():                              # voter de nouveau remplace le premier vote
+        bd().execute("INSERT OR REPLACE INTO votes VALUES (?,?,?)",
+                     (numero, g.eleve["id"], choix))
+    return {"message": "Réponse enregistrée. Tu peux encore la changer."}
+
+
+# ----- Côté professeur -----
+def retour_cours(classe):
+    return redirect(url_for("cours", nom=classe))
+
+
+@app.get("/prof/cours")
+@prof_requis
+def cours():
+    classe = classe_demandee()
+    direct = lire_direct(classe)
+    lecon, duree = direct["lecon"], None
+    if lecon and lecon["etape"] < len(lecon["etapes"]):
+        # « Activité (15 min) » : la durée est proposée pour le minuteur
+        trouve = re.search(r"\((\d{1,3})\s*min\w*\)", lecon["etapes"][lecon["etape"]])
+        duree = int(trouve[1]) if trouve else None
+    return render_template(
+        "cours.html", classe=classe, classes=liste_classes(), lecon=lecon,
+        reste=direct["reste"], duree=duree, sondage=dernier_sondage(classe),
+        prets=SONDAGES_PRETS, tirage=session.pop("tirage", None),
+        lecons=bd().execute("SELECT * FROM lecons ORDER BY titre").fetchall(),
+        questions=bd().execute(
+            """SELECT questions.*, nom, poste FROM questions
+               JOIN eleves ON eleves.id = eleve_id
+               WHERE questions.classe=? AND traitee=0 AND date LIKE ? ORDER BY questions.id""",
+            (classe, aujourdhui())).fetchall())
+
+
+@app.post("/prof/cours/lecon")
+@prof_requis
+def conduire_lecon():
+    """Commencer une leçon, changer d'étape ou arrêter."""
+    classe, action = classe_demandee(), request.form.get("action")
+    if action == "commencer":
+        numero = request.form.get("lecon", type=int)
+        lire_lecon(numero)
+        modifier_direct(classe, lecon_id=numero, etape=0, fin=None)
+    elif action == "arreter":
+        modifier_direct(classe, lecon_id=None, etape=0, fin=None)
+    else:
+        etape = request.form.get("etape", type=int)
+        lecon = lire_direct(classe)["lecon"]
+        if lecon is None or etape is None or not 0 <= etape <= len(lecon["etapes"]):
+            abort(400)
+        modifier_direct(classe, etape=etape, fin=None)
+    return retour_cours(classe)
+
+
+@app.post("/prof/cours/minuteur")
+@prof_requis
+def regler_minuteur():
+    classe = classe_demandee()
+    minutes = request.form.get("minutes", type=int)
+    if minutes is None or not 0 <= minutes <= 180:
+        abort(400)
+    modifier_direct(classe, fin=time.time() + 60 * minutes if minutes else None)
+    return retour_cours(classe)
+
+
+@app.post("/prof/cours/question/<int:numero>")
+@prof_requis
+def repondre_question(numero):
+    q = bd().execute("SELECT * FROM questions WHERE id=?", (numero,)).fetchone() or abort(404)
+    reponse = request.form.get("reponse", "").strip()[:1000]
+    # Une réponse à toute la classe est affichée sans le nom de l'élève
+    publique = int(request.form.get("pour") == "classe" and bool(q["texte"] and reponse))
+    with bd():
+        bd().execute("UPDATE questions SET reponse=?, publique=?, traitee=1 WHERE id=?",
+                     (reponse, publique, numero))
+    return retour_cours(q["classe"])
+
+
+@app.post("/prof/cours/sondage")
+@prof_requis
+def lancer_sondage():
+    classe = classe_demandee()
+    question, choix = SONDAGES_PRETS.get(request.form.get("pret"), (None, None))
+    if question is None:
+        question = request.form.get("question", "").strip()[:200]
+        choix = [c[:100] for c in lignes(request.form.get("choix", ""))][:8]
+        if not question or len(choix) < 2:
+            flash("Écrivez une question et au moins deux choix, un par ligne.", "erreur")
+            return retour_cours(classe)
+    with bd():
+        bd().execute("UPDATE sondages SET ouvert=0 WHERE classe=?", (classe,))
+        bd().execute("INSERT INTO sondages (classe, question, choix, date) VALUES (?,?,?,?)",
+                     (classe, question, json.dumps(choix, ensure_ascii=False),
+                      datetime.now().isoformat(timespec="minutes")))
+    return retour_cours(classe)
+
+
+@app.post("/prof/cours/sondage/<int:numero>")
+@prof_requis
+def changer_sondage(numero):
+    s = bd().execute("SELECT * FROM sondages WHERE id=?", (numero,)).fetchone() or abort(404)
+    # « montrer » ferme le vote et affiche les résultats ; « fermer » cache tout
+    montrer = int(request.form.get("action") == "montrer")
+    with bd():
+        bd().execute("UPDATE sondages SET ouvert=0, montrer=? WHERE id=?", (montrer, numero))
+    return retour_cours(s["classe"])
+
+
+@app.post("/prof/cours/tirage")
+@prof_requis
+def tirer_au_sort():
+    """Choisit un élève connecté. Chacun passe une fois avant de recommencer."""
+    classe = classe_demandee()
+    presents = {e["id"]: e["nom"] for e in bd().execute(
+        "SELECT id, nom FROM eleves WHERE classe=? AND vu>?", (classe, time.time() - 60))}
+    if not presents:
+        flash("Aucun élève de cette classe n'est connecté.", "erreur")
+        return retour_cours(classe)
+    deja = session.get("deja_tires", [])
+    restants = [n for n in presents if n not in deja]
+    if not restants:                        # tout le monde est passé : on recommence
+        deja, restants = [n for n in deja if n not in presents], list(presents)
+    choisi = random.choice(restants)
+    session["deja_tires"] = (deja + [choisi])[-200:]
+    session["tirage"] = presents[choisi]
+    return retour_cours(classe)
+
+
+@app.get("/prof/projeter")
+@prof_requis
+def projeter():
+    classe = classe_demandee()
+    return render_template("projeter.html", classe=classe, direct=etat_direct(classe),
+                           adresse=f"http://{adresse_locale()}:{PORT}")
+
+
+@app.get("/prof/projeter/etat")
+@prof_requis
+def etat_projection():
+    return etat_direct(classe_demandee())
+
+
+# ----- Préparation des leçons -----
+def lire_lecon(numero):
+    return bd().execute("SELECT * FROM lecons WHERE id=?", (numero,)).fetchone() or abort(404)
+
+
+@app.route("/prof/lecon/nouvelle", methods=["GET", "POST"])
+@app.route("/prof/lecon/<int:numero>", methods=["GET", "POST"])
+@prof_requis
+def ecrire_lecon(numero=None):
+    classe = classe_demandee()              # pour revenir au bon cours
+    lecon = lire_lecon(numero) if numero else {
+        "titre": "", "objectifs": "", "retenir": "",
+        "etapes": "Rappel des prérequis (5 min)\nActivité (15 min)\nCours (20 min)\n"
+                  "Exercice (10 min)\nÉvaluation (5 min)"}
+    if request.method == "POST":
+        valeurs = [lire_nom("titre")] + [request.form.get(c, "").strip()[:5000]
+                                         for c in ("objectifs", "etapes", "retenir")]
+        if valeurs[0] and lignes(valeurs[2]):
+            with bd():
+                if numero:
+                    bd().execute("UPDATE lecons SET titre=?, objectifs=?, etapes=?, retenir=? "
+                                 "WHERE id=?", (*valeurs, numero))
+                else:
+                    bd().execute("INSERT INTO lecons (titre, objectifs, etapes, retenir) "
+                                 "VALUES (?,?,?,?)", valeurs)
+            flash("Leçon enregistrée.", "ok")
+            return retour_cours(classe)
+        flash("Donnez un titre et au moins une étape.", "erreur")
+        lecon = dict(zip(("titre", "objectifs", "etapes", "retenir"), valeurs))
+    return render_template("lecon.html", lecon=lecon, numero=numero, classe=classe)
+
+
+@app.post("/prof/lecon/<int:numero>/supprimer")
+@prof_requis
+def supprimer_lecon(numero):
+    lire_lecon(numero)
+    with bd():
+        bd().execute("UPDATE direct SET lecon_id=NULL, etape=0 WHERE lecon_id=?", (numero,))
+        bd().execute("DELETE FROM lecons WHERE id=?", (numero,))
+    flash("Leçon supprimée.", "ok")
+    return retour_cours(classe_demandee())
+
+
+# ---------------------------------------------------------------
+# 9. MESSAGES D'ERREUR
 # ---------------------------------------------------------------
 @app.errorhandler(400)
 @app.errorhandler(403)
@@ -1125,7 +1447,7 @@ def erreur(e):
 
 
 # ---------------------------------------------------------------
-# 9. DÉMARRAGE DU SERVEUR
+# 10. DÉMARRAGE DU SERVEUR
 # ---------------------------------------------------------------
 def deja_en_marche():
     """Vrai si un programme répond déjà sur notre port."""

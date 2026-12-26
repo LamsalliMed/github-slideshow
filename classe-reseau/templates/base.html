@@ -14,6 +14,7 @@
 {% endfor %}
 {% block contenu %}{% endblock %}
 </main>
+<script src="{{ url_for('static', filename='direct.js') }}"></script>
 <script>
 // Pendant un envoi : le bouton est bloqué pour éviter un double envoi
 document.querySelectorAll("form[enctype]").forEach(f => f.addEventListener("submit", () => {
@@ -36,7 +37,7 @@ if (zones.length) setInterval(async () => {
       }
     });
   } catch (e) { /* serveur arrêté : on réessaie au prochain tour */ }
-}, 10000);
+}, 5000);
 zones.forEach(z => {
   z.dataset.source = z.innerHTML;
   z.addEventListener("input", () => z.dataset.modifie = "1");

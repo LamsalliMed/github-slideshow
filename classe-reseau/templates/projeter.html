@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block entete %}<span>{{ classe }} · {{ adresse }}</span>{% endblock %}
+{% block contenu %}
+<div class="grand">
+<p id="chrono" class="chrono" data-reste="{{ direct.reste if direct.reste is not none }}" hidden></p>
+<div id="direct">{{ direct.html|safe }}</div>
+</div>
+{% endblock %}
+{% block script %}
+<script>
+setInterval(async () => {
+  try {
+    const r = await fetch("{{ url_for('etat_projection', nom=classe) }}");
+    if (!r.redirected) afficherDirect(await r.json());
+  } catch (e) { /* serveur arrêté : on réessaie au prochain tour */ }
+}, 3000);
+</script>
+{% endblock %}

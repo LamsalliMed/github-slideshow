@@ -269,6 +269,78 @@ class TestClasse(unittest.TestCase):
         self.assertIn("20,00", r)
         self.assertIn("soit 20 / 20", envoyer("Ecrit3", "memoire vive"))   # vaut pour la suite
 
+    # ----- Cours en direct -----
+    def cours(self, page, tc="TCD", **donnees):
+        return self.prof.post(f"/prof/cours/{page}?nom={tc}", data=donnees, follow_redirects=True)
+
+    def test_lecon_et_minuteur(self):
+        self.prof.post("/prof/classe", data={"nom": "TCD"})
+        self.prof.post("/prof/lecon/nouvelle?nom=TCD", data={
+            "titre": "La <RAM>", "objectifs": "définir", "etapes": "Rappel\nActivité (12 min)",
+            "retenir": "secret final"})
+        with classe.app.app_context():
+            n = classe.bd().execute("SELECT MAX(id) FROM lecons").fetchone()[0]
+        c, autre = self.eleve("L1", "TCD"), self.eleve("L2", "TC2")
+        self.cours("lecon", action="commencer", lecon=n)
+        infos = c.get("/signal").json
+        self.assertIn("La &lt;RAM&gt;", infos["html"])
+        self.assertNotIn("secret final", infos["html"])
+        self.assertIsNone(infos["reste"])
+        self.assertNotIn("RAM", autre.get("/signal").json["html"])
+        page = self.cours("lecon", etape=1).get_data(as_text=True)
+        self.assertIn("Durée de l&#39;étape : 12 min", page)
+        self.cours("minuteur", minutes=12)
+        self.assertAlmostEqual(c.get("/signal").json["reste"], 720, delta=3)
+        self.cours("lecon", etape=2)
+        self.assertIn("secret final", c.get("/signal").json["html"])
+        self.assertEqual(self.cours("lecon", etape=9).status_code, 400)
+        self.assertEqual(self.prof.get("/prof/projeter?nom=TCD").status_code, 200)
+        self.prof.post(f"/prof/lecon/{n}/supprimer?nom=TCD")
+        self.assertNotIn("RAM", c.get("/signal").json["html"])
+
+    def test_questions(self):
+        a, b = self.eleve("Curieuse", "TC1"), self.eleve("Voisin", "TC1")
+        a.post("/question", data={"texte": "C'est quoi un octet ?"})
+        a.post("/question", data={"texte": ""})
+        self.assertIn("déjà levée", a.post("/question", data={"texte": ""}).json["message"])
+        a.post("/question", data={"texte": "privée"})
+        self.assertIn("Attends", a.post("/question", data={"texte": "trop"}).json["message"])
+        self.assertNotIn("octet", b.get("/signal").json["html"])
+        with classe.app.app_context():
+            q = {x["texte"]: x["id"] for x in classe.bd().execute("SELECT * FROM questions")}
+        octet = "C'est quoi un octet ?"
+        b.post(f"/question/{q['privée']}/annuler")          # pas la sienne : sans effet
+        self.prof.post(f"/prof/cours/question/{q['privée']}", data={"pour": "eleve", "reponse": "rep1"})
+        self.prof.post(f"/prof/cours/question/{q[octet]}",
+                       data={"pour": "classe", "reponse": "8 bits"})
+        self.assertIn("rep1", a.get("/signal").json["html"])
+        vu_par_b = b.get("/signal").json["html"]
+        self.assertIn("8 bits", vu_par_b)
+        self.assertNotIn("rep1", vu_par_b)
+        self.assertNotIn("Curieuse", vu_par_b)              # le nom reste caché
+        a.post(f"/question/{q['']}/annuler")
+        self.assertNotIn("Main levée", a.get("/signal").json["html"])
+
+    def test_sondage_et_tirage(self):
+        self.prof.post("/prof/classe", data={"nom": "TCS"})
+        eleves = [self.eleve(f"S{i}", "TCS") for i in range(3)]
+        self.cours("sondage", tc="TCS", pret="compris")
+        with classe.app.app_context():
+            n = classe.bd().execute("SELECT MAX(id) FROM sondages").fetchone()[0]
+        for c, choix in zip(eleves, (0, 0, 2)):
+            c.post(f"/voter/{n}", data={"choix": choix})
+        eleves[1].post(f"/voter/{n}", data={"choix": 1})    # change d'avis
+        self.assertEqual(eleves[0].post(f"/voter/{n}", data={"choix": 7}).status_code, 400)
+        self.assertIn("terminé", self.eleve("Z", "TC2").post(f"/voter/{n}", data={"choix": 0}).json["message"])
+        self.assertNotIn("33 %", eleves[0].get("/signal").json["html"])
+        self.prof.post(f"/prof/cours/sondage/{n}", data={"action": "montrer"})
+        self.assertEqual(eleves[0].get("/signal").json["html"].count("1 (33 %)"), 3)
+        self.assertIn("terminé", eleves[0].post(f"/voter/{n}", data={"choix": 0}).json["message"])
+        # Trois tirages : chaque élève passe une fois
+        noms = {re.search(r'class="tirage" role="status">(\w+)<',
+                          self.cours("tirage", tc="TCS").get_data(as_text=True))[1] for _ in range(3)}
+        self.assertEqual(noms, {"S0", "S1", "S2"})
+
 
 if __name__ == "__main__":
     unittest.main()

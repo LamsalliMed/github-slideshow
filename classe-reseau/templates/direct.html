@@ -1,0 +1,38 @@
+{# Ce que voit la classe. Utilisé par la page élève et par l'écran projeté. #}
+{% from "resultats.html" import barres %}
+{% if lecon %}
+<section class="lecon">
+<h2>Leçon : {{ lecon.titre }}</h2>
+{% if lecon.objectifs %}<p><strong>À la fin, tu sauras :</strong></p><ul>{% for o in lecon.objectifs %}<li>{{ o }}</li>{% endfor %}</ul>{% endif %}
+<ol class="plan">{% for e in lecon.etapes %}<li class="{{ 'faite' if loop.index0 < lecon.etape else 'actuelle' if loop.index0 == lecon.etape }}">{{ e }}{% if loop.index0 < lecon.etape %} ✔{% elif loop.index0 == lecon.etape %} <strong>← maintenant</strong>{% endif %}</li>{% endfor %}</ol>
+{% if lecon.retenir and lecon.etape == lecon.etapes|length %}<div class="retenir"><strong>À retenir</strong><p>{{ lecon.retenir }}</p></div>{% endif %}
+</section>
+{% endif %}
+{% if sondage and (sondage.ouvert or sondage.montrer) %}
+<section class="sondage">
+<h2>{{ sondage.question }}</h2>
+{% if sondage.ouvert %}
+{% if eleve_id %}
+<form data-rapide action="{{ url_for('voter', numero=sondage.id) }}" class="ligne">
+{% for r in sondage.resultats %}<button name="choix" value="{{ loop.index0 }}" class="{{ '' if mon_vote == loop.index0 else 'clair' }}" aria-pressed="{{ 'true' if mon_vote == loop.index0 else 'false' }}">{% if mon_vote == loop.index0 %}✔ {% endif %}{{ r.texte }}</button>{% endfor %}
+</form>
+<p class="note">Le professeur voit les totaux, pas ton nom.</p>
+{% else %}
+<ul>{% for r in sondage.resultats %}<li>{{ r.texte }}</li>{% endfor %}</ul><p>{{ sondage.total }} réponse(s)</p>
+{% endif %}
+{% else %}{{ barres(sondage) }}{% endif %}
+</section>
+{% endif %}
+{% if questions %}
+<section>
+<h2>Questions et réponses</h2>
+{% for q in questions %}
+<article>
+<p><strong>{{ "Toi" if eleve_id and q.eleve_id == eleve_id else "Un élève" }} :</strong> {{ q.texte or "✋ Main levée" }}</p>
+{% if q.reponse %}<p class="reponse"><strong>Professeur :</strong> {{ q.reponse }}</p>
+{% elif q.traitee %}<p class="note">Vu par le professeur.</p>
+{% else %}<form data-rapide action="{{ url_for('annuler_question', numero=q.id) }}" class="ligne"><span class="note">En attente</span><button class="clair">{{ "Annuler" if q.texte else "Baisser la main" }}</button></form>{% endif %}
+</article>
+{% endfor %}
+</section>
+{% endif %}

@@ -1,0 +1,6 @@
+{% macro barres(sondage) %}
+<ul class="barres">{% for r in sondage.resultats %}
+<li><span>{{ r.texte }}</span><strong>{{ r.votes }} ({{ r.part }} %)</strong><div><i style="width: {{ r.part }}%"></i></div></li>
+{% endfor %}</ul>
+<p class="note">{{ sondage.total }} réponse(s)</p>
+{% endmacro %}

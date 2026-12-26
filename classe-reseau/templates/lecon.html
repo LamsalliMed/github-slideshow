@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block entete %}<a href="{{ url_for('cours', nom=classe) }}">← Retour</a>{% endblock %}
+{% block contenu %}
+<section>
+<h1>{{ "Modifier la leçon" if numero else "Préparer une leçon" }}</h1>
+<form method="post">
+<label>Titre<input name="titre" required maxlength="80" value="{{ lecon.titre }}" placeholder="Structure de base d'un ordinateur"></label>
+<label>Objectifs <small>(un par ligne ; la page affiche « À la fin, tu sauras : »)</small>
+<textarea name="objectifs" rows="4" placeholder="citer les composants d'un ordinateur">
+{{ lecon.objectifs }}</textarea></label>
+<label>Étapes <small>(une par ligne ; ajoutez la durée, par exemple « Activité (15 min) »)</small>
+<textarea name="etapes" rows="7" required>
+{{ lecon.etapes }}</textarea></label>
+<label>À retenir <small>(affiché aux élèves quand toutes les étapes sont finies)</small>
+<textarea name="retenir" rows="5">
+{{ lecon.retenir }}</textarea></label>
+<button>Enregistrer</button>
+</form>
+{% if numero %}<form method="post" action="{{ url_for('supprimer_lecon', numero=numero, nom=classe) }}" onsubmit="return confirm('Supprimer cette leçon ?')"><p><button class="clair">Supprimer la leçon</button></p></form>{% endif %}
+</section>
+{% endblock %}

@@ -6,6 +6,17 @@
 {% block contenu %}
 <div id="messages" aria-live="polite">{% for m in messages %}<p class="message prof">{{ m.texte }}</p>{% endfor %}</div>
 <p id="nouveau" class="message ok" role="status" hidden>Il y a du nouveau. <a href="{{ url_for('eleve') }}">Afficher</a></p>
+<p id="chrono" class="chrono" data-reste="{{ direct.reste if direct.reste is not none }}" hidden></p>
+<div id="direct">{{ direct.html|safe }}</div>
+<section>
+<h2>Une question ?</h2>
+<form data-rapide class="ligne" action="{{ url_for('poser_question') }}">
+<input name="texte" maxlength="300" required autocomplete="off" placeholder="Écris ta question sur la leçon" aria-label="Ta question" class="large">
+<button>Envoyer</button>
+<button class="clair" formnovalidate data-vide>✋ Lever la main</button>
+</form>
+<p id="retour" class="note" role="status">Seul le professeur voit ton nom.</p>
+</section>
 <section>
 <h2>Fichiers à télécharger</h2>
 <ul class="liste">
@@ -54,7 +65,7 @@
 {% block script %}
 <script>
 const etat = {{ etat|tojson }};
-setInterval(async () => {
+async function actualiser() {
   try {
     const r = await fetch("{{ url_for('signal') }}");
     if (r.redirected) { location.reload(); return; }   // session terminée
@@ -64,7 +75,25 @@ setInterval(async () => {
       p.className = "message prof"; p.textContent = texte; return p;
     }));
     document.getElementById("nouveau").hidden = infos.etat === etat;
+    afficherDirect(infos);
   } catch (e) { /* serveur arrêté : on réessaie au prochain tour */ }
-}, 10000);
+}
+setInterval(actualiser, 5000);
+
+// Questions et votes : envoi sans recharger la page
+document.addEventListener("submit", async e => {
+  if (!e.target.matches("[data-rapide]")) return;
+  e.preventDefault();
+  const bouton = e.submitter, donnees = new FormData(e.target, bouton);
+  if (bouton && "vide" in bouton.dataset) donnees.set("texte", "");   // main levée
+  const retour = document.getElementById("retour");
+  try {
+    const r = await fetch(e.target.action, { method: "POST", body: donnees });
+    if (r.redirected) { location.reload(); return; }
+    retour.textContent = (await r.json()).message;
+    if (donnees.get("texte")) e.target.reset();
+  } catch (erreur) { retour.textContent = "L'envoi n'a pas marché. Réessaie."; }
+  actualiser();
+});
 </script>
 {% endblock %}
