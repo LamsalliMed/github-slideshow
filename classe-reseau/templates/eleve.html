@@ -5,6 +5,7 @@
 {% endblock %}
 {% block contenu %}
 <div id="messages" aria-live="polite">{% for m in messages %}<p class="message prof">{{ m.texte }}</p>{% endfor %}</div>
+<p id="internet" class="message prof" role="status" {% if not internet_coupe %}hidden{% endif %}>Le professeur a coupé Internet. Tu peux toujours utiliser cette page.</p>
 <p id="nouveau" class="message ok" role="status" hidden>Il y a du nouveau. <a href="{{ url_for('eleve') }}">Afficher</a></p>
 <p id="chrono" class="chrono" data-reste="{{ direct.reste if direct.reste is not none }}" hidden></p>
 <div id="direct">{{ direct.html|safe }}</div>
@@ -75,6 +76,7 @@ async function actualiser() {
       p.className = "message prof"; p.textContent = texte; return p;
     }));
     document.getElementById("nouveau").hidden = infos.etat === etat;
+    document.getElementById("internet").hidden = !infos.internet_coupe;
     afficherDirect(infos);
   } catch (e) { /* serveur arrêté : on réessaie au prochain tour */ }
 }

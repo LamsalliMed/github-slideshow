@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block entete %}<a href="{{ url_for('voir_classe', nom=classe) }}">← Retour</a>{% endblock %}
+{% block contenu %}
+<section>
+<h1>Vérifier avant d'ajouter à {{ classe }}</h1>
+<p class="note">Fichier : {{ fichier }}. Rien n'est encore enregistré.</p>
+<div class="colonnes">
+<div>
+<label {% if feuilles|length == 1 %}hidden{% endif %}>Feuille<select id="feuille">{% for f in feuilles %}<option value="{{ loop.index0 }}">{{ f.titre }}</option>{% endfor %}</select></label>
+<label>Colonne du nom<select id="nom"></select></label>
+<label>Colonne du prénom<select id="prenom"></select></label>
+<label>Première ligne d'élèves<input id="debut" type="number" min="1"></label>
+</div>
+<form method="post" action="{{ url_for('importer_eleves', nom=classe) }}">
+<label>Élèves trouvés : <span id="nombre"></span> <small>(vous pouvez corriger la liste)</small>
+<textarea name="liste" id="liste" rows="16" required></textarea></label>
+<button>Ajouter ces élèves</button>
+</form>
+</div>
+</section>
+{% endblock %}
+{% block script %}
+<script>
+const feuilles = {{ feuilles|tojson }};
+const $ = id => document.getElementById(id);
+const lettre = i => i < 26 ? String.fromCharCode(65 + i) : "A" + String.fromCharCode(39 + i);
+
+// Remplit les listes de colonnes pour la feuille choisie
+function changerFeuille() {
+  const f = feuilles[$("feuille").value], largeur = Math.max(...f.lignes.map(l => l.length));
+  const options = [];
+  for (let i = 0; i < largeur; i++) {
+    const exemple = f.lignes.slice(Math.max(0, f.debut - 1)).map(l => l[i]).find(Boolean);
+    if (exemple) options.push([`${lettre(i)} : ${exemple.slice(0, 30)}`, i]);
+  }
+  $("nom").replaceChildren(...options.map(o => new Option(...o)));
+  $("prenom").replaceChildren(new Option("Aucune (nom complet dans une colonne)", -1), ...options.map(o => new Option(...o)));
+  $("nom").value = f.nom; $("prenom").value = f.prenom; $("debut").value = f.debut + 1;
+  construire();
+}
+// Fabrique la liste « NOM Prénom », une ligne par élève
+function construire() {
+  const f = feuilles[$("feuille").value], n = +$("nom").value, p = +$("prenom").value;
+  const noms = f.lignes.slice(Math.max(0, $("debut").value - 1))
+    .map(l => [l[n], p >= 0 && p !== n ? l[p] : ""].filter(Boolean).join(" ").trim())
+    .filter(x => /\p{L}/u.test(x));          // une ligne sans lettre n'est pas un élève
+  $("liste").value = noms.join("\n"); $("nombre").textContent = noms.length;
+}
+$("feuille").addEventListener("change", changerFeuille);
+for (const id of ["nom", "prenom", "debut"]) $(id).addEventListener("input", construire);
+$("liste").addEventListener("input", () => $("nombre").textContent = $("liste").value.split("\n").filter(x => x.trim()).length);
+changerFeuille();
+</script>
+{% endblock %}

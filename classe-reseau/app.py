@@ -25,6 +25,8 @@ from pathlib import Path
 
 from flask import (Flask, abort, flash, g, redirect, render_template, request,
                    send_file, session, url_for)
+import openpyxl
+import xlrd
 from werkzeug.security import check_password_hash, generate_password_hash
 
 # ---------------------------------------------------------------
@@ -143,6 +145,12 @@ def preparer_base():
 app = Flask(__name__)
 app.secret_key = preparer_base()            # sert à signer les cookies
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+# Internet des postes élèves. Gardé en mémoire seulement : quand l'application
+# redémarre, Internet est toujours ouvert.
+internet = {"coupe": False}
+postes = {}                                 # nom du PC -> dernières nouvelles
+
 verrou_fichiers = threading.Lock()          # évite deux fichiers de même nom
 
 
@@ -331,7 +339,7 @@ def eleve():
     return render_template(
         "eleve.html", eleve=g.eleve,
         messages=messages_pour(classe), etat=etat_classe(classe),
-        direct=etat_direct(classe, g.eleve["id"]),
+        direct=etat_direct(classe, g.eleve["id"]), internet_coupe=internet["coupe"],
         quiz=bd().execute(
             """SELECT quiz.*, EXISTS (SELECT 1 FROM essais WHERE quiz_id = quiz.id
                  AND eleve_id=?) AS fait
@@ -359,6 +367,7 @@ def signal():
     """
     classe = g.eleve["classe"]
     return {"messages": [m["texte"] for m in messages_pour(classe)],
+            "internet_coupe": internet["coupe"],
             "etat": etat_classe(classe), **etat_direct(classe, g.eleve["id"])}
 
 
@@ -475,6 +484,7 @@ def prof_quitter():
 def prof():
     return render_template(
         "prof.html", classes=liste_classes(),
+        coupe=internet["coupe"], postes=postes_allumes(),
         attente=dict(bd().execute(
             """SELECT classe, COUNT(*) FROM questions WHERE traitee=0 AND date LIKE ?
                GROUP BY classe""", (aujourdhui(),)).fetchall()),
@@ -694,15 +704,116 @@ def voir_classe():
 def importer_eleves():
     classe = classe_demandee()
     # Un élève par ligne ; un copier-coller depuis Excel fonctionne aussi
-    noms = [" ".join(ligne.split())[:80]
-            for ligne in request.form.get("liste", "").splitlines()]
+    noms = [n for ligne in request.form.get("liste", "").splitlines()
+            if (n := " ".join(ligne.split())[:80])]
     avant = bd().execute("SELECT COUNT(*) FROM eleves").fetchone()[0]
     with bd():
-        for nom in filter(None, noms):
+        for nom in noms:
             trouver_ou_creer(nom, classe)
     apres = bd().execute("SELECT COUNT(*) FROM eleves").fetchone()[0]
-    flash(f"{apres - avant} élève(s) ajouté(s).", "ok")
+    deja = len(noms) - (apres - avant)
+    flash(f"{apres - avant} élève(s) ajouté(s)."
+          + (f" {deja} nom(s) déjà dans la liste." if deja else ""), "ok")
     return redirect(url_for("voir_classe", nom=classe))
+
+
+# Titres de colonnes reconnus, en français et en arabe
+TITRES = {
+    "complet": ("nom et prénom", "nom et prénoms", "nom prénom", "prénom et nom", "nom complet",
+                "élève", "élèves", "nom de l'élève", "الاسم الكامل", "الاسم والنسب",
+                "الاسم و النسب", "النسب والاسم", "النسب و الاسم"),
+    "nom": ("nom", "noms", "nom de famille", "النسب", "الاسم العائلي"),
+    "prenom": ("prénom", "prénoms", "الاسم", "الاسم الشخصي"),
+}
+
+
+def en_texte(cellule):
+    return "" if cellule is None else " ".join(str(cellule).split())[:200]
+
+
+def lire_feuilles(nom, contenu):
+    """Lit un fichier Excel ou CSV : liste de (nom de feuille, lignes)."""
+    extension = Path(nom).suffix.lower()
+    try:
+        if extension in (".xlsx", ".xlsm"):
+            classeur = openpyxl.load_workbook(io.BytesIO(contenu), data_only=True)
+            brut = [(f.title, f.iter_rows(max_row=2000, max_col=40, values_only=True))
+                    for f in classeur.worksheets]
+        elif extension == ".xls":
+            classeur = xlrd.open_workbook(file_contents=contenu)
+            brut = [(f.name, [f.row_values(i, 0, 40) for i in range(min(f.nrows, 2000))])
+                    for f in classeur.sheets()]
+        elif extension in (".csv", ".txt"):
+            if contenu.startswith((b"\xff\xfe", b"\xfe\xff")):
+                texte = contenu.decode("utf-16")
+            else:
+                try:
+                    texte = contenu.decode("utf-8-sig")
+                except UnicodeDecodeError:  # CSV enregistré par Excel sous Windows
+                    texte = contenu.decode("cp1252", errors="replace")
+            texte = re.sub(r"^sep=.\r?\n", "", texte)
+            debut = texte[:5000]
+            separateur = max(";\t,", key=debut.count)      # le plus fréquent
+            brut = [("CSV", list(csv.reader(io.StringIO(texte), delimiter=separateur))[:2000])]
+        else:
+            raise ValueError("Choisissez un fichier Excel (.xlsx, .xls) ou CSV.")
+        feuilles = [(titre, [[en_texte(c) for c in ligne[:40]] for ligne in lignes])
+                    for titre, lignes in brut]
+    except ValueError as e:
+        if str(e).startswith("Choisissez"):
+            raise
+        raise ValueError("Ce fichier est illisible.") from e
+    except Exception as e:                  # fichier abîmé ou protégé par mot de passe
+        raise ValueError("Ce fichier est illisible. Est-il protégé par un mot de passe ?") from e
+    for _, lignes in feuilles:              # lignes vides à la fin de la feuille
+        while lignes and not any(lignes[-1]):
+            lignes.pop()
+    return [(titre, lignes) for titre, lignes in feuilles if lignes]
+
+
+def deviner_colonnes(lignes):
+    """Trouve la première ligne d'élèves et les colonnes du nom et du prénom."""
+    titres = {genre: {simplifier(t) for t in liste} for genre, liste in TITRES.items()}
+    for i, ligne in enumerate(lignes[:40]):
+        place = {}
+        for colonne, cellule in enumerate(ligne):
+            for genre, connus in titres.items():
+                if simplifier(cellule) in connus:
+                    place.setdefault(genre, colonne)
+        if "nom" in place and "prenom" in place:
+            return {"debut": i + 1, "nom": place["nom"], "prenom": place["prenom"]}
+        if place:
+            seule = place.get("complet", place.get("nom", place.get("prenom")))
+            return {"debut": i + 1, "nom": seule, "prenom": -1}
+    # Pas de titres : on prend la colonne qui contient le plus de textes sans chiffre
+    def nombre_de_noms(colonne):
+        return sum(1 for x in lignes if colonne < len(x)
+                   and re.search(r"[^\W\d_]{2}", x[colonne]) and not re.search(r"\d", x[colonne]))
+    largeur = max(map(len, lignes))
+    return {"debut": 0, "nom": max(range(largeur), key=nombre_de_noms), "prenom": -1}
+
+
+@app.post("/prof/classe/fichier")
+@prof_requis
+def importer_fichier():
+    """Lit le fichier et affiche une vérification : rien n'est encore ajouté."""
+    classe = classe_demandee()
+    f = request.files.get("fichier")
+    try:
+        if f is None or not f.filename:
+            raise ValueError("Choisissez un fichier Excel (.xlsx, .xls) ou CSV.")
+        contenu = f.read(20 * 1024 * 1024 + 1)
+        if len(contenu) > 20 * 1024 * 1024:
+            raise ValueError("Ce fichier est trop gros pour une liste d'élèves.")
+        feuilles = [{"titre": titre, "lignes": lignes, **deviner_colonnes(lignes)}
+                    for titre, lignes in lire_feuilles(f.filename, contenu)]
+        if not feuilles:
+            raise ValueError("Ce fichier est vide.")
+    except ValueError as e:
+        flash(str(e), "erreur")
+        return redirect(url_for("voir_classe", nom=classe))
+    return render_template("importer.html", classe=classe, feuilles=feuilles,
+                           fichier=nom_simple(f.filename))
 
 
 @app.post("/prof/eleve/<int:numero>/retirer")
@@ -1265,6 +1376,7 @@ def cours():
         duree = int(trouve[1]) if trouve else None
     return render_template(
         "cours.html", classe=classe, classes=liste_classes(), lecon=lecon,
+        coupe=internet["coupe"], postes=postes_allumes(),
         reste=direct["reste"], duree=duree, sondage=dernier_sondage(classe),
         prets=SONDAGES_PRETS, tirage=session.pop("tirage", None),
         lecons=bd().execute("SELECT * FROM lecons ORDER BY titre").fetchall(),
@@ -1427,7 +1539,60 @@ def supprimer_lecon(numero):
 
 
 # ---------------------------------------------------------------
-# 9. MESSAGES D'ERREUR
+# 9. INTERNET DES POSTES ÉLÈVES
+# ---------------------------------------------------------------
+# Un petit programme (dossier « poste ») est installé sur chaque PC élève.
+# Il appelle /poste/etat toutes les 5 secondes et règle le pare-feu de Windows.
+def postes_allumes():
+    """Postes équipés qui ont donné des nouvelles depuis moins de 30 secondes."""
+    return sorted(({"nom": nom, **p} for nom, p in list(postes.items())
+                   if time.time() - p["vu"] < 30), key=lambda p: p["nom"])
+
+
+@app.get("/poste/etat")
+def etat_poste():
+    nom = re.sub(r"[^\w\-]", "", request.args.get("nom", ""))[:40]
+    if nom and (nom in postes or len(postes) < 200):
+        postes[nom] = {"vu": time.time(), "ip": request.remote_addr,
+                       "coupe": request.args.get("coupe") == "1",
+                       "parefeu": request.args.get("parefeu") == "1"}
+    return ("couper" if internet["coupe"] else "ouvrir"), {"Content-Type": "text/plain"}
+
+
+@app.get("/poste.zip")
+def telecharger_poste():
+    """Le programme des postes, avec l'adresse de ce PC déjà écrite dedans."""
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+        for fichier in sorted((Path(__file__).resolve().parent / "poste").iterdir()):
+            z.write(fichier, f"poste-eleve/{fichier.name}")
+        # L'adresse IP, puis le nom du PC au cas où l'adresse changerait
+        z.writestr("poste-eleve/adresse.txt",
+                   f"{adresse_locale()}:{PORT}\r\n{socket.gethostname()}:{PORT}\r\n")
+    archive.seek(0)
+    return send_file(archive, mimetype="application/zip", as_attachment=True,
+                     download_name="poste-eleve.zip")
+
+
+@app.post("/prof/internet")
+@prof_requis
+def regler_internet():
+    internet["coupe"] = request.form.get("action") == "couper"
+    if request.form.get("retour") in liste_classes():
+        return retour_cours(request.form["retour"])
+    return redirect(url_for("voir_postes") if request.form.get("retour") == "/postes"
+                    else url_for("prof"))
+
+
+@app.get("/prof/postes")
+@prof_requis
+def voir_postes():
+    return render_template("postes.html", coupe=internet["coupe"], postes=postes_allumes(),
+                           adresse=f"http://{adresse_locale()}:{PORT}/poste.zip")
+
+
+# ---------------------------------------------------------------
+# 10. MESSAGES D'ERREUR
 # ---------------------------------------------------------------
 @app.errorhandler(400)
 @app.errorhandler(403)
@@ -1447,7 +1612,7 @@ def erreur(e):
 
 
 # ---------------------------------------------------------------
-# 10. DÉMARRAGE DU SERVEUR
+# 11. DÉMARRAGE DU SERVEUR
 # ---------------------------------------------------------------
 def deja_en_marche():
     """Vrai si un programme répond déjà sur notre port."""

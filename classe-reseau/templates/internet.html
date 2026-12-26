@@ -1,0 +1,11 @@
+{% macro commande_internet(coupe, postes, retour="") %}
+{% set faits = postes|selectattr("coupe", "equalto", coupe)|list|length %}
+<p><strong>{{ "Internet est coupé" if coupe else "Internet est ouvert" }}</strong>
+{% if postes %}<br>{{ faits }} poste(s) sur {{ postes|length }} : {{ "coupés" if coupe else "ouverts" }}{% if faits < postes|length %} (patientez quelques secondes){% endif %}
+{% else %}<br>Aucun poste équipé n'est allumé : le bouton n'a pas encore d'effet.{% endif %}</p>
+<div class="ligne">
+<form method="post" action="{{ url_for('regler_internet') }}"><input type="hidden" name="retour" value="{{ retour }}">
+<button name="action" value="{{ 'ouvrir' if coupe else 'couper' }}">{{ "Rétablir Internet" if coupe else "Couper Internet pour les élèves" }}</button></form>
+{% if retour != "/postes" %}<a href="{{ url_for('voir_postes') }}">Postes et installation</a>{% endif %}
+</div>
+{% endmacro %}

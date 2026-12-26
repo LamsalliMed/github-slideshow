@@ -18,7 +18,7 @@ ADRESSE = "https://api.nuget.org/v3-flatcontainer/pythonx86"
 INUTILES = ("include", "libs", "Tools", "Lib/test", "Lib/idlelib", "Lib/tkinter",
             "Lib/turtledemo", "Lib/ensurepip", "Lib/site-packages", "Lib/venv")
 FICHIERS = ("app.py", "lancer.bat", "pare-feu.bat", "README.md")
-DOSSIERS = ("templates", "static", "exemples")
+DOSSIERS = ("templates", "static", "exemples", "poste")
 
 
 def lire(adresse):

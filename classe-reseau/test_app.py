@@ -341,6 +341,63 @@ class TestClasse(unittest.TestCase):
                           self.cours("tirage", tc="TCS").get_data(as_text=True))[1] for _ in range(3)}
         self.assertEqual(noms, {"S0", "S1", "S2"})
 
+    # ----- Internet et import de fichiers -----
+    def test_internet(self):
+        poste = classe.app.test_client()
+        poste.environ_base.update(LAN)
+        demander = lambda coupe: poste.get(f"/poste/etat?nom=PC-01<b>&coupe={coupe}&parefeu=1").get_data(as_text=True)
+        self.assertEqual(demander(0), "ouvrir")
+        self.assertEqual(poste.post("/prof/internet", data={"action": "couper"}).status_code, 403)
+        self.prof.post("/prof/internet", data={"action": "couper"})
+        self.assertEqual(demander(0), "couper")
+        self.assertIn("0 poste(s) sur 1", self.prof.get("/prof").get_data(as_text=True))
+        demander(1)
+        self.assertIn("1 poste(s) sur 1", self.prof.get("/prof").get_data(as_text=True))
+        self.assertIn("PC-01b", self.prof.get("/prof/postes").get_data(as_text=True))
+        self.assertTrue(self.eleve("Net").get("/signal").json["internet_coupe"])
+        self.prof.post("/prof/internet", data={"action": "ouvrir"})
+        self.assertEqual(demander(1), "ouvrir")
+        z = zipfile.ZipFile(io.BytesIO(poste.get("/poste.zip").data))
+        self.assertIn("poste-eleve/installer.bat", z.namelist())
+        self.assertIn(b":5000", z.read("poste-eleve/adresse.txt"))
+
+    def test_lire_fichiers(self):
+        def noms(fichier, contenu):
+            (_, lignes), *_ = classe.lire_feuilles(fichier, contenu)
+            c = classe.deviner_colonnes(lignes)
+            return [" ".join(x for x in (l[c["nom"]], l[c["prenom"]] if c["prenom"] >= 0 else "") if x)
+                    for l in lignes[c["debut"]:]]
+        attendu = ["ALAMI Élodie", "BENALI Omar"]
+        csv_fr = "N°;Nom;Prénom\r\n1;ALAMI;Élodie\r\n2;BENALI;Omar\r\n"
+        for codage in ("utf-8", "utf-8-sig", "cp1252", "utf-16"):
+            self.assertEqual(noms("a.csv", csv_fr.encode(codage)), attendu, codage)
+        self.assertEqual(noms("a.CSV", csv_fr.replace(";", ",").encode()), attendu)
+        self.assertEqual(noms("a.txt", "ALAMI Élodie\nBENALI Omar".encode()), attendu)
+        self.assertEqual(noms("a.csv", "1;ALAMI Élodie\n2;BENALI Omar".encode()), attendu)
+        classeur = classe.openpyxl.Workbook()
+        for ligne in (["Lycée Exemple 2026"], [], ["ر.ت", "الرمز", "النسب", "الإسم"],
+                      [1, "J1", "العلوي", "محمد"], [2, "J2", "بنعلي", "سلمى"]):
+            classeur.active.append(ligne)
+        memoire = io.BytesIO()
+        classeur.save(memoire)
+        self.assertEqual(noms("liste.xlsx", memoire.getvalue()), ["العلوي محمد", "بنعلي سلمى"])
+        for nom, contenu in (("a.xlsx", b"abc"), ("a.xls", b"abc"), ("a.pdf", b"%PDF")):
+            with self.assertRaises(ValueError):
+                classe.lire_feuilles(nom, contenu)
+
+    def test_importer_fichier(self):
+        self.prof.post("/prof/classe", data={"nom": "TCI"})
+        envoyer = lambda nom, contenu: self.prof.post(
+            "/prof/classe/fichier?nom=TCI", follow_redirects=True,
+            data={"fichier": (io.BytesIO(contenu), nom)}).get_data(as_text=True)
+        self.assertIn("Rien n'est encore enregistré", envoyer("a.csv", b"Nom;Pr\xe9nom\nX;</script>"))
+        self.assertNotIn("X;</script>", envoyer("a.csv", b"Nom\nX;</script>"))
+        self.assertIn("illisible", envoyer("a.xlsx", b"abc"))
+        self.assertIn("vide", envoyer("a.csv", b""))
+        r = self.prof.post("/prof/classe/eleves?nom=TCI", data={"liste": "Un\nDeux\nun"},
+                           follow_redirects=True).get_data(as_text=True)
+        self.assertIn("2 élève(s) ajouté(s). 1 nom(s) déjà", r)
+
 
 if __name__ == "__main__":
     unittest.main()

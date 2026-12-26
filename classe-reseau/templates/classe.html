@@ -13,7 +13,12 @@
 </ul>
 </section>
 <section>
-<h2>Ajouter des élèves</h2>
+<h2>Depuis un fichier Excel ou CSV</h2>
+<form method="post" enctype="multipart/form-data" action="{{ url_for('importer_fichier', nom=classe) }}">
+<label>Fichier (.xlsx, .xls, .csv)<input type="file" name="fichier" required accept=".xlsx,.xlsm,.xls,.csv,.txt"></label>
+<button>Lire le fichier</button>
+</form>
+<h2 class="espace">Ou à la main</h2>
 <form method="post" action="{{ url_for('importer_eleves', nom=classe) }}">
 <label>Un élève par ligne <small>(vous pouvez copier-coller depuis Excel)</small>
 <textarea name="liste" rows="12" required></textarea></label>

@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "resultats.html" import barres %}
+{% from "internet.html" import commande_internet %}
 {% macro minuteur(minutes, texte, clair=true) %}
 <form method="post" action="{{ url_for('regler_minuteur', nom=classe) }}"><input type="hidden" name="minutes" value="{{ minutes }}"><button{% if clair %} class="clair"{% endif %}>{{ texte }}</button></form>
 {% endmacro %}
@@ -44,6 +45,10 @@
 <form class="ligne" method="post" action="{{ url_for('regler_minuteur', nom=classe) }}"><input class="case" type="number" name="minutes" min="1" max="180" required aria-label="Autre durée en minutes"><button class="clair">Lancer</button></form>
 {% if reste is not none %}{{ minuteur(0, "Arrêter") }}{% endif %}
 </div>
+</section>
+<section id="internet" data-direct>
+<h2>Internet des élèves</h2>
+{{ commande_internet(coupe, postes, classe) }}
 </section>
 <section>
 <h2>Interroger un élève</h2>

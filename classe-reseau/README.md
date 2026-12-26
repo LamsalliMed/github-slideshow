@@ -27,6 +27,26 @@ Internet n'est pas nécessaire. Le dossier contient tout : pour changer de PC, d
 Dans « Classes et notes », ouvrez une classe et collez la liste des élèves (un par ligne, depuis Excel par exemple).
 Les élèves choisissent ensuite leur nom dans la liste. Un nom absent de la liste est accepté et ajouté.
 
+Avec un fichier Excel (`.xlsx`, `.xls`) ou CSV : « Classes et notes » > la classe > « Lire le fichier ». Vérifiez les noms, puis « Ajouter ces élèves ». Si besoin, changez la feuille ou les colonnes.
+
+## Couper Internet pour les élèves
+
+Il faut installer une fois un petit programme sur **chaque PC élève** (pas sur le vôtre) :
+
+1. Sur le PC élève, ouvrez l'adresse de l'application suivie de `/poste.zip`, par exemple `http://192.168.1.10:5000/poste.zip`.
+2. Clic droit sur le ZIP > **Extraire tout**, puis double-clic sur `installer.bat` et **Oui** (compte administrateur).
+3. Le poste apparaît dans « Postes et installation ».
+
+Ensuite, le bouton « Couper Internet pour les élèves » agit sur tous les postes en quelques secondes.
+
+- Le réseau de la salle et ClasseRéseau continuent de marcher.
+- Si l'application est fermée, Internet revient après 2 minutes environ.
+- **Essayez d'abord sur un seul poste**, et vérifiez qu'un site web ne s'ouvre plus.
+- Le blocage utilise le pare-feu de Windows. Il ne marche pas si un antivirus le remplace, ou si l'école passe par un proxy situé dans le réseau local.
+- Un élève administrateur de son PC peut retirer le blocage : donnez aux élèves un compte standard.
+- Si l'adresse IP de votre PC change, l'application est cherchée par le nom du PC. Si cela ne suffit pas, réinstallez.
+- Pour tout retirer d'un poste : `desinstaller.bat`.
+
 ## À chaque séance
 
 1. Double-clic sur `lancer.bat`. Laissez la fenêtre noire ouverte.

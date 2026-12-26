@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "internet.html" import commande_internet %}
 {% macro choix_classe() %}
 <label>Pour
 <select name="classe"><option value="">Toutes les classes</option>
@@ -10,6 +11,10 @@
 {% endblock %}
 {% block contenu %}
 <p class="adresse">Adresse à donner aux élèves : <strong>{{ adresse }}</strong></p>
+<section id="internet" data-direct>
+<h2>Internet des élèves</h2>
+{{ commande_internet(coupe, postes) }}
+</section>
 <section id="cours" data-direct>
 <h2>Cours en direct</h2>
 <div class="ligne">{% for c in classes %}<a class="bouton" href="{{ url_for('cours', nom=c) }}">{{ c }}{% if attente.get(c) %} · {{ attente[c] }} question(s){% endif %}</a>{% endfor %}</div>

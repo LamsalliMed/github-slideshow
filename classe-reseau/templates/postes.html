@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "internet.html" import commande_internet %}
+{% block entete %}<a href="{{ url_for('prof') }}">← Retour</a>{% endblock %}
+{% block contenu %}
+<section id="internet" data-direct><h1>Internet des élèves</h1>{{ commande_internet(coupe, postes, "/postes") }}</section>
+<section id="postes" data-direct>
+<h2>Postes équipés et allumés ({{ postes|length }})</h2>
+<ul class="postes">
+{% for p in postes %}<li><strong>{{ p.nom }}</strong>{% if not p.parefeu %}<em class="retard">Pare-feu désactivé : blocage impossible</em>{% elif p.coupe %}Internet coupé{% else %}Internet ouvert{% endif %}<small>{{ p.ip }}</small></li>
+{% else %}<li>Aucun pour le moment.</li>{% endfor %}
+</ul>
+</section>
+<section>
+<h2>Installer sur un PC élève (une seule fois)</h2>
+<ol>
+<li>Sur le PC de l'élève, ouvrez <strong>{{ adresse }}</strong> (ou <a href="{{ url_for('telecharger_poste') }}">téléchargez le ZIP ici</a> et copiez-le avec une clé USB).</li>
+<li>Clic droit sur <strong>poste-eleve.zip</strong>, puis « Extraire tout ».</li>
+<li>Double-clic sur <strong>installer.bat</strong>, puis « Oui ». Il faut un compte administrateur.</li>
+<li>Le poste apparaît dans la liste ci-dessus en quelques secondes.</li>
+</ol>
+<p class="note">N'installez pas ce programme sur votre propre PC. Pour le retirer d'un poste : desinstaller.bat.</p>
+<h2>Ce qu'il faut savoir</h2>
+<ul>
+<li>Seul Internet est coupé. Le réseau de la salle et ClasseRéseau continuent de marcher.</li>
+<li>Si vous fermez l'application, Internet revient sur les postes après 2 minutes environ.</li>
+<li>Un élève qui a un compte administrateur peut retirer le blocage.</li>
+<li>Essayez d'abord sur un seul poste : un site web ne doit plus s'ouvrir.</li>
+<li>Si l'adresse de votre PC change et que les postes disparaissent, refaites l'installation.</li>
+</ul>
+</section>
+{% endblock %}
