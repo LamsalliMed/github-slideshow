@@ -1,22 +1,25 @@
 # ClasseRéseau
 
 Application web locale pour partager des fichiers avec les élèves et récupérer leurs travaux.
-Elle s'installe **uniquement sur le PC du professeur** (Windows 10 ou 11).
+Elle se lance **sur le PC du professeur** (Windows 10 ou 11). Les élèves utilisent seulement leur navigateur.
 
-## Installation (une seule fois)
+## Démarrer (version portable, sans installer Python)
 
-1. Installez Python depuis <https://www.python.org/downloads/>.
-2. Copiez le dossier `classe-reseau` sur le PC du professeur, par exemple dans `Documents`.
-3. Vérifiez que le réseau de Windows est en profil **Privé** : Paramètres > Réseau et Internet > propriétés de la connexion.
-4. Clic droit sur `pare-feu.bat` > **Exécuter en tant qu'administrateur**.
-5. Double-clic sur `lancer.bat`. Internet est nécessaire la première fois seulement.
-6. Ouvrez <http://localhost:5000/prof> et choisissez votre mot de passe.
+1. Copiez `ClasseReseau-portable.zip` sur le PC, ou sur une clé USB.
+2. Clic droit sur le ZIP > **Extraire tout**. Ne lancez rien depuis l'intérieur du ZIP.
+3. Dans le dossier `ClasseReseau`, double-clic sur `lancer.bat`.
+   Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires** > **Exécuter quand même**.
+4. La première fois sur un PC, Windows demande une autorisation pour le pare-feu : cliquez sur **Oui**. Il faut un compte administrateur.
+5. La page du professeur s'ouvre toute seule. Choisissez votre mot de passe.
+
+Internet n'est pas nécessaire. Le dossier contient tout : pour changer de PC, déplacez le dossier entier avec `donnees`.
 
 ## Installer une nouvelle version
 
 1. Fermez la fenêtre `lancer.bat`.
 2. Copiez le dossier `donnees` ailleurs, comme sauvegarde.
 3. Copiez les nouveaux fichiers par-dessus les anciens et acceptez de les remplacer. **Ne supprimez pas `donnees`.**
+   Autre possibilité : extrayez la nouvelle version ailleurs et copiez-y votre dossier `donnees`.
 4. Relancez `lancer.bat` : vos fichiers, devoirs et travaux sont conservés.
 
 ## Préparer les classes
@@ -80,13 +83,16 @@ Les quatre types peuvent se trouver dans le même quiz : voir `exemples/quiz_alg
 1. La fenêtre `lancer.bat` est-elle ouverte ?
 2. L'adresse commence-t-elle bien par `http://` et finit-elle par `:5000` ?
 3. Les deux PC sont-ils sur le même réseau ? Vérifiez avec `ipconfig`. S'il y a plusieurs adresses, essayez celle de la carte reliée à la salle.
-4. `pare-feu.bat` a-t-il été lancé en administrateur, et le réseau est-il en profil Privé ?
+4. Clic droit sur `pare-feu.bat` > **Exécuter en tant qu'administrateur**, puis réessayez.
+5. Un antivirus avec son propre pare-feu peut aussi bloquer le port 5000.
 
 ## Voir les écrans des élèves
 
 L'application montre qui est connecté, mais pas les écrans. Pour cela, utilisez **Veyon** (gratuit) : <https://veyon.io>.
 Prévenez les élèves et l'administration avant de l'utiliser.
 
-## Tests
+## Pour les développeurs
 
-`.venv\Scripts\python.exe -m unittest`
+- Lancer sans la version portable : `pip install -r requirements.txt`, puis `python app.py`
+- Tests : `python -m unittest`
+- Fabriquer le ZIP portable : `python construire_portable.py dossier_de_sortie`

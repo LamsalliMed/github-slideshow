@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 import unicodedata
+import webbrowser
 import zipfile
 from datetime import datetime, timedelta
 from functools import wraps
@@ -1126,12 +1127,30 @@ def erreur(e):
 # ---------------------------------------------------------------
 # 9. DÉMARRAGE DU SERVEUR
 # ---------------------------------------------------------------
+def deja_en_marche():
+    """Vrai si un programme répond déjà sur notre port."""
+    with socket.socket() as prise:
+        prise.settimeout(1)
+        return prise.connect_ex(("127.0.0.1", PORT)) == 0
+
+
+def ouvrir_navigateur():
+    if not os.environ.get("CLASSE_SANS_NAVIGATEUR"):
+        webbrowser.open(f"http://localhost:{PORT}/prof")
+
+
 if __name__ == "__main__":
     from waitress import serve
+    if deja_en_marche():
+        print(f"\n  Le port {PORT} est déjà utilisé : ClasseRéseau est sûrement déjà ouvert.")
+        print("  Regardez dans votre navigateur ou dans les autres fenêtres.\n")
+        ouvrir_navigateur()
+        raise SystemExit
     print("\n  ClasseRéseau est en marche.")
     print(f"  Professeur (sur ce PC) : http://localhost:{PORT}/prof")
     print(f"  Élèves                 : http://{adresse_locale()}:{PORT}")
-    print("  Pour arrêter : fermez cette fenêtre.\n")
+    print("  Pour arrêter : fermez cette fenêtre.\n", flush=True)
+    threading.Timer(1.5, ouvrir_navigateur).start()     # le serveur démarre d'abord
     # threads=24 : assez pour 20 postes en même temps
     serve(app, host="0.0.0.0", port=PORT, threads=24,
           max_request_body_size=TAILLE_MAX_PROF)
