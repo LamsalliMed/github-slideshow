@@ -1489,6 +1489,13 @@ def projeter():
                            adresse=f"http://{adresse_locale()}:{PORT}")
 
 
+@app.get("/prof/horloge")
+@prof_requis
+def horloge():
+    """Minuteur, chronomètre et montre à projeter (tout se passe dans la page)."""
+    return render_template("horloge.html")
+
+
 @app.get("/prof/projeter/etat")
 @prof_requis
 def etat_projection():

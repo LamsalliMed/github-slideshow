@@ -12,6 +12,7 @@
 <div class="ligne titre">
 <h1>Cours en direct : {{ classe }}</h1>
 {% for c in classes if c != classe %}<a href="{{ url_for('cours', nom=c) }}">{{ c }}</a>{% endfor %}
+<a class="bouton clair" href="{{ url_for('horloge') }}" target="_blank">Horloge et chronomètre</a>
 <a class="bouton" href="{{ url_for('projeter', nom=classe) }}" target="_blank">Ouvrir l'écran à projeter</a>
 </div>
 <div class="colonnes">
@@ -37,7 +38,8 @@
 {% endif %}
 </section>
 <section>
-<h2>Minuteur</h2>
+<h2>Minuteur de la classe</h2>
+<p class="note">Il s'affiche aussi sur les écrans des élèves.</p>
 <p id="chrono" class="chrono" data-reste="{{ reste if reste is not none }}" hidden></p>
 <div class="ligne">
 {% if duree %}{{ minuteur(duree, "Durée de l'étape : " ~ duree ~ " min", false) }}{% endif %}

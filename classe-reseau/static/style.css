@@ -75,3 +75,25 @@ pre { background: var(--fond); padding: 12px; border-radius: 6px; overflow-x: au
 .large { flex: 1 1 260px; }
 details { margin-top: 14px; } summary { cursor: pointer; font-weight: 600; margin-bottom: 10px; }
 .grand { font-size: 1.5rem; } .grand h2 { font-size: 2rem; } .grand .chrono { font-size: 3rem; text-align: center; }
+/* Page « Horloge » : fond sombre et chiffres très grands pour le vidéoprojecteur */
+body.horloge { min-height: 100vh; display: flex; flex-direction: column; background: #0e1f27; color: #fff; overflow-x: hidden; }
+.horloge main { flex: 1; max-width: none; width: 100%; padding: 0 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.horloge .outils { padding: 16px 24px; transition: opacity .3s; }
+.horloge .bas { display: grid; gap: 14px; justify-content: center; }
+.horloge .bas .ligne { justify-content: center; }
+.horloge button { font-size: 1.1rem; }
+.horloge .discret, .horloge [data-mode] { background: transparent; border-color: #7d9390; color: #fff; }
+.horloge .discret:hover, .horloge [data-mode]:hover { background: #24434f; }
+.horloge [data-mode][aria-pressed=true] { background: #fff; color: var(--encre); border-color: #fff; }
+.horloge input[type=number] { width: 90px; color: var(--encre); }
+.horloge .coche { margin: 0; }
+#heure { margin-left: auto; font-size: 2.2rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+#chiffres { font-size: min(27vw, 52vh); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#montre { width: min(88vw, 74vh); }
+#info { font-size: 2.4rem; font-weight: 600; min-height: 1.3em; margin: 10px 0 0; }
+.horloge.fini { background: #a32020; }
+.horloge.repos .outils { opacity: 0; }
+.horloge.repos nav.outils { opacity: 1; } .horloge.repos nav button { visibility: hidden; }
+.horloge.repos { cursor: none; }
+.coin { position: fixed; right: 20px; bottom: 20px; width: 190px; text-align: center; background: #fff; border: 1px solid var(--trait); border-radius: 8px; padding: 10px; font-size: 1.4rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.droite { margin-left: auto; }

@@ -398,6 +398,10 @@ class TestClasse(unittest.TestCase):
                            follow_redirects=True).get_data(as_text=True)
         self.assertIn("2 élève(s) ajouté(s). 1 nom(s) déjà", r)
 
+    def test_horloge(self):
+        self.assertIn("Chronomètre", self.prof.get("/prof/horloge").get_data(as_text=True))
+        self.assertEqual(self.eleve("H").get("/prof/horloge").status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

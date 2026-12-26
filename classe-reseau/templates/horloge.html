@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Horloge</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body class="horloge">
+<nav class="outils ligne">
+<button data-mode="minuteur">Minuteur</button>
+<button data-mode="chronometre">Chronomètre</button>
+<button data-mode="montre">Montre</button>
+<span id="heure" aria-label="Heure sur 24 heures"></span>
+<button id="plein" class="discret">Plein écran</button>
+</nav>
+<main>
+<div id="chiffres" role="timer"></div>
+<div id="montre" hidden></div>
+<p id="info" role="status"></p>
+</main>
+<div class="outils bas">
+<div id="actions" class="ligne">
+<button id="basculer">Démarrer</button>
+<button id="relancer" class="discret">Relancer</button>
+<button id="remettre" class="discret">Remettre au début</button>
+</div>
+<div id="durees" class="ligne">
+{% for m in (1, 5, 10, 15, 30) %}<button class="discret" data-minutes="{{ m }}">{{ m }} min</button>{% endfor %}
+<form id="autre" class="ligne"><input id="min" type="number" min="0" max="600" placeholder="min" aria-label="Minutes"><input id="sec" type="number" min="0" max="59" placeholder="s" aria-label="Secondes"><button class="discret">Régler</button></form>
+<label class="coche"><input type="checkbox" id="son"> Sonnerie</label>
+</div>
+</div>
+<script src="{{ url_for('static', filename='montre.js') }}"></script>
+<script src="{{ url_for('static', filename='horloge.js') }}"></script>
+</body>
+</html>

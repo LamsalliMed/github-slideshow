@@ -18,6 +18,7 @@
 <section id="cours" data-direct>
 <h2>Cours en direct</h2>
 <div class="ligne">{% for c in classes %}<a class="bouton" href="{{ url_for('cours', nom=c) }}">{{ c }}{% if attente.get(c) %} · {{ attente[c] }} question(s){% endif %}</a>{% endfor %}</div>
+<p><a href="{{ url_for('horloge') }}" target="_blank">Horloge, minuteur et chronomètre à projeter</a></p>
 <p class="note">Leçon par étapes, minuteur, questions des élèves, sondage et tirage au sort.</p>
 </section>
 <div class="colonnes">

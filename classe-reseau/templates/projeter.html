@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block entete %}<span>{{ classe }} · {{ adresse }}</span>{% endblock %}
+{% block entete %}<span>{{ classe }} · {{ adresse }}</span><button id="bouton-montre" class="clair droite"></button>{% endblock %}
 {% block contenu %}
 <div class="grand">
 <p id="chrono" class="chrono" data-reste="{{ direct.reste if direct.reste is not none }}" hidden></p>
@@ -7,6 +7,25 @@
 </div>
 {% endblock %}
 {% block script %}
+<div id="coin" class="coin" hidden><div id="montre-coin"></div><span id="heure-coin"></span></div>
+<script src="{{ url_for('static', filename='montre.js') }}"></script>
+<script>
+// Montre dans le coin : le choix est retenu par le navigateur
+const coin = document.getElementById("coin"), zoneMontre = document.getElementById("montre-coin");
+const boutonMontre = document.getElementById("bouton-montre");
+dessinerMontre(zoneMontre);
+function montrerCoin(oui) {
+  coin.hidden = !oui; localStorage.setItem("montre-coin", oui ? "1" : "");
+  boutonMontre.textContent = oui ? "Cacher la montre" : "Afficher la montre";
+}
+boutonMontre.addEventListener("click", () => montrerCoin(coin.hidden));
+montrerCoin(localStorage.getItem("montre-coin") === "1");
+function avancer() {
+  const d = new Date(); reglerMontre(zoneMontre, d);
+  document.getElementById("heure-coin").textContent = heure24(d);
+}
+avancer(); setInterval(avancer, 250);
+</script>
 <script>
 setInterval(async () => {
   try {

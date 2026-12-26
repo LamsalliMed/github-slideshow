@@ -74,6 +74,18 @@ En haut de l'espace professeur, cliquez sur la classe dans « Cours en direct »
 Les questions et les sondages s'affichent pendant la journée seulement.
 Les votes ne sont pas affichés avec les noms, mais ils sont enregistrés par élève dans `donnees/base.db`.
 
+### Horloge à projeter
+
+« Horloge et chronomètre » ouvre une page en grand pour le vidéoprojecteur :
+
+- **Minuteur** et **Chronomètre** numériques, avec Démarrer / Pause / Reprendre, Relancer et Remettre au début.
+- **Montre** à aiguilles. L'heure sur 24 heures reste toujours visible en haut.
+- **Plein écran** : les boutons disparaissent quand la souris ne bouge plus, et l'écran reste allumé.
+- Raccourcis : `Espace` pause ou reprise, `R` relancer, `F` plein écran.
+
+Ce minuteur s'affiche seulement sur cette page. Celui de « Cours en direct » s'affiche aussi chez les élèves.
+Sur l'écran de la leçon projetée, « Afficher la montre » garde une montre dans le coin.
+
 ## Quiz notés automatiquement
 
 1. « Créer un quiz » : collez vos questions. Essayez avec `exemples/quiz_structure_ordinateur.txt`.
