@@ -124,6 +124,10 @@ Les quatre types peuvent se trouver dans le même quiz : voir `exemples/quiz_alg
 - Pour une application, le navigateur peut afficher un avertissement : l'élève choisit « Conserver ». L'installer peut demander un compte administrateur.
 - Tout est dans le dossier `donnees` : copiez-le pour faire une sauvegarde. Il contient les noms et les notes des élèves, ne le publiez pas.
 
+## « did not find executable at ... python.exe » ?
+
+Vous avez lancé l'ancien dossier `classe-reseau`, préparé sur un autre PC. Extrayez `ClasseReseau-portable.zip`, copiez-y votre dossier `donnees`, puis lancez le `lancer.bat` du dossier `ClasseReseau`.
+
 ## Un élève n'arrive pas à ouvrir la page ?
 
 1. La fenêtre `lancer.bat` est-elle ouverte ?

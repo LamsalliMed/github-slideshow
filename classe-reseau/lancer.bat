@@ -3,21 +3,31 @@ title ClasseReseau
 cd /d "%~dp0"
 if not exist app.py goto zip
 
-rem 1. Python est-il fourni dans ce dossier (version portable) ?
-set "PY=python\python.exe"
-if exist "%PY%" goto parefeu
+rem Un Python n'est utilise que s'il marche vraiment sur CE PC.
+set "ESSAI=import flask, waitress, openpyxl, xlrd"
 
-rem 2. Sinon : code source seul, on utilise le Python de ce PC
+rem 1. Version portable : Python est fourni dans ce dossier
+set "PY=python\python.exe"
+if not exist "%PY%" goto source
+"%PY%" -I -c "%ESSAI%"
+if %errorlevel%==0 goto parefeu
+goto abime
+
+rem 2. Code source seul : on utilise le Python de ce PC
+:source
 set "PY=.venv\Scripts\python.exe"
-if exist .venv\pret.txt goto parefeu
+if not exist "%PY%" goto installer
+"%PY%" -I -c "%ESSAI%" >nul 2>&1
+if %errorlevel%==0 goto parefeu
+rem Le dossier .venv vient d'un autre PC, ou il est ancien : on le refait
+:installer
 py -3 --version >nul 2>&1
 if errorlevel 1 goto sanspython
-echo Premiere installation : Internet est necessaire, patientez...
-py -3 -m venv .venv
+echo Preparation sur ce PC : Internet est necessaire, patientez...
+py -3 -m venv --clear .venv
 if errorlevel 1 goto echec
 "%PY%" -m pip install -r requirements.txt
 if errorlevel 1 goto echec
-echo ok> .venv\pret.txt
 
 :parefeu
 rem 3. Ce PC laisse-t-il deja entrer les eleves ?
@@ -47,8 +57,20 @@ exit /b 1
 
 :sanspython
 echo.
-echo  Le dossier "python" est absent : ce n'est pas la version portable.
-echo  Utilisez ClasseReseau-portable.zip, qui contient tout.
+echo  Ce dossier est l'ANCIENNE version : elle ne marche pas sur ce PC.
+echo.
+echo  1. Prenez ClasseReseau-portable.zip (il contient tout).
+echo  2. Clic droit sur le ZIP, puis "Extraire tout".
+echo  3. Copiez votre dossier "donnees" d'ici vers le dossier ClasseReseau.
+echo  4. Lancez lancer.bat depuis le dossier ClasseReseau.
+echo.
+pause
+exit /b 1
+
+:abime
+echo.
+echo  Le dossier "python" est incomplet (copie interrompue ou antivirus).
+echo  Refaites "Extraire tout" depuis ClasseReseau-portable.zip.
 pause
 exit /b 1
 
