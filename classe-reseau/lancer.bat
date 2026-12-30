@@ -61,7 +61,7 @@ echo  Ce dossier est l'ANCIENNE version : elle ne marche pas sur ce PC.
 echo.
 echo  1. Prenez ClasseReseau-portable.zip (il contient tout).
 echo  2. Clic droit sur le ZIP, puis "Extraire tout".
-echo  3. Copiez votre dossier "donnees" d'ici vers le dossier ClasseReseau.
+echo  3. Copiez vos dossiers "donnees" et "Travaux" d'ici vers ClasseReseau.
 echo  4. Lancez lancer.bat depuis le dossier ClasseReseau.
 echo.
 pause

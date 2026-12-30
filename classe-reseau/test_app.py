@@ -7,7 +7,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-os.environ["CLASSE_DONNEES"] = tempfile.mkdtemp()
+os.environ["CLASSE_DOSSIER"] = tempfile.mkdtemp()
 import app as classe  # noqa: E402
 
 LAN = {"REMOTE_ADDR": "192.168.77.5"}
@@ -401,6 +401,26 @@ class TestClasse(unittest.TestCase):
     def test_horloge(self):
         self.assertIn("Chronomètre", self.prof.get("/prof/horloge").get_data(as_text=True))
         self.assertEqual(self.eleve("H").get("/prof/horloge").status_code, 403)
+
+    def test_dossier_des_travaux(self):
+        d = self.devoir("Rangement")
+        c = self.eleve("Range")
+        self.deposer(c, d, "a.pdf", b"nouveau")
+        rel = f"TC1/{d:03d}_Rangement/PC05_Range_a.pdf"
+        dossier = Path(os.environ["CLASSE_DOSSIER"])
+        self.assertEqual((dossier / "Travaux" / rel).read_bytes(), b"nouveau")
+        # Un fichier d'une ancienne version : déplacé, sans jamais écraser
+        for nom, contenu in (("vieux.pdf", b"vieux"), ("PC05_Range_a.pdf", b"conflit")):
+            f = dossier / "donnees/travaux" / Path(rel).with_name(nom)
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(contenu)
+        classe.ranger_anciens_travaux()
+        self.assertEqual((dossier / "Travaux" / rel).with_name("vieux.pdf").read_bytes(), b"vieux")
+        self.assertEqual((dossier / "Travaux" / rel).read_bytes(), b"nouveau")
+        self.assertEqual((dossier / "donnees/travaux" / rel).read_bytes(), b"conflit")
+        (dossier / "donnees/travaux" / rel).unlink()
+        classe.ranger_anciens_travaux()
+        self.assertFalse((dossier / "donnees/travaux").exists())
 
 
 if __name__ == "__main__":

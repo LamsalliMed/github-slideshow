@@ -51,6 +51,8 @@
 <a class="bouton" href="{{ url_for('voir_devoir', numero=d.id) }}">Voir les travaux</a></li>
 {% else %}<li>Aucun travail demandé.</li>{% endfor %}
 </ul>
+<form method="post" action="{{ url_for('ouvrir_travaux') }}"><p><button class="clair">Ouvrir le dossier des travaux</button></p></form>
+<p class="note">Rangés par classe et par devoir dans : {{ dossier }}</p>
 </section>
 </div>
 <section>
@@ -94,7 +96,6 @@
 </ul>
 <form class="ligne" method="post" action="{{ url_for('ajouter_classe') }}">
 <input name="nom" required maxlength="30" placeholder="TC3" aria-label="Nouvelle classe"><button>Ajouter</button></form>
-<p class="note">Les travaux sont aussi rangés dans : {{ dossier }}</p>
 </section>
 </div>
 {% endblock %}

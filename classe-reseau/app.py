@@ -11,6 +11,7 @@ import os
 import random
 import re
 import secrets
+import shutil
 import socket
 import sqlite3
 import tempfile
@@ -49,10 +50,12 @@ EXTENSIONS_ELEVE = {
 # ---------------------------------------------------------------
 # 2. DOSSIERS ET BASE DE DONNÉES
 # ---------------------------------------------------------------
-DONNEES = Path(os.environ.get("CLASSE_DONNEES",
-                              Path(__file__).resolve().parent / "donnees"))
+# Le dossier de l'application : celui où se trouve lancer.bat
+DOSSIER = Path(os.environ.get("CLASSE_DOSSIER", Path(__file__).resolve().parent))
+TRAVAUX = DOSSIER / "Travaux"               # travaux des élèves, faciles à trouver
+DONNEES = DOSSIER / "donnees"               # base de données et fichiers partagés
 PARTAGES = DONNEES / "partages"
-TRAVAUX = DONNEES / "travaux"
+ANCIENS_TRAVAUX = DONNEES / "travaux"       # rangement des versions 1 à 8
 BASE = DONNEES / "base.db"
 for dossier in (PARTAGES, TRAVAUX):
     dossier.mkdir(parents=True, exist_ok=True)
@@ -113,6 +116,33 @@ def cle(nom):
     return " ".join((nom or "").split()).casefold()
 
 
+def ranger_anciens_travaux():
+    """Déplace les travaux des anciennes versions vers le dossier Travaux."""
+    if not ANCIENS_TRAVAUX.is_dir():
+        return
+    for ancien in [f for f in ANCIENS_TRAVAUX.rglob("*") if f.is_file()]:
+        nouveau = TRAVAUX / ancien.relative_to(ANCIENS_TRAVAUX)
+        if nouveau.exists():                # on n'écrase jamais un travail
+            continue
+        try:
+            nouveau.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(ancien, nouveau)
+        except OSError:                     # fichier ouvert : au prochain démarrage
+            continue
+    # Supprime seulement les dossiers devenus vides, du plus profond au plus haut
+    for d in sorted(ANCIENS_TRAVAUX.rglob("*"), reverse=True) + [ANCIENS_TRAVAUX]:
+        try:
+            d.rmdir()
+        except OSError:
+            pass
+
+
+def fichier_du_depot(chemin):
+    """Retrouve un travail, même s'il est resté à l'ancien endroit."""
+    ancien = ANCIENS_TRAVAUX / chemin
+    return ancien if ancien.is_file() else TRAVAUX / chemin
+
+
 def ouvrir_base():
     base = sqlite3.connect(BASE, timeout=15)
     base.row_factory = sqlite3.Row      # permet d'écrire ligne["nom"]
@@ -142,6 +172,7 @@ def preparer_base():
     return secret
 
 
+ranger_anciens_travaux()
 app = Flask(__name__)
 app.secret_key = preparer_base()            # sert à signer les cookies
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -417,7 +448,8 @@ def deposer(numero):
         extension = Path(original).suffix.lower()
         with verrou_fichiers:               # on réserve un nom libre
             chemin, essai = dossier / (debut + extension), 2
-            while chemin.exists():          # un ancien travail n'est jamais écrasé
+            # Un ancien travail n'est jamais écrasé
+            while fichier_du_depot(chemin.relative_to(TRAVAUX)).exists():
                 chemin = dossier / f"{debut}_v{essai}{extension}"
                 essai += 1
             chemin.touch()
@@ -625,7 +657,7 @@ def ouvrir_fermer(numero):
 @prof_requis
 def ouvrir_depot(numero):
     d = bd().execute("SELECT * FROM depots WHERE id=?", (numero,)).fetchone() or abort(404)
-    chemin = TRAVAUX / d["chemin"]
+    chemin = fichier_du_depot(d["chemin"])
     if not chemin.is_file():
         abort(404)
     return send_file(chemin, as_attachment=True)
@@ -639,7 +671,7 @@ def zip_devoir(numero):
     absents = []
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
         for d in bd().execute("SELECT chemin FROM depots WHERE devoir_id=?", (numero,)):
-            chemin = TRAVAUX / d["chemin"]
+            chemin = fichier_du_depot(d["chemin"])
             if chemin.is_file():
                 # Dans le ZIP : un dossier par classe, puis les fichiers
                 z.write(chemin, f"{chemin.parent.parent.name}/{chemin.name}")
@@ -650,6 +682,21 @@ def zip_devoir(numero):
     archive.seek(0)
     return send_file(archive, mimetype="application/zip", as_attachment=True,
                      download_name=f"{nettoyer(devoir['titre'])}.zip")
+
+
+@app.post("/prof/ouvrir-travaux")
+@prof_requis
+def ouvrir_travaux():
+    """Ouvre le dossier Travaux dans l'Explorateur, sur le PC du professeur."""
+    TRAVAUX.mkdir(exist_ok=True)
+    try:
+        if not sur_ce_pc():
+            raise OSError
+        os.startfile(TRAVAUX)               # existe seulement sous Windows
+        flash("Le dossier Travaux est ouvert dans l'Explorateur de fichiers.", "ok")
+    except (OSError, AttributeError):
+        flash(f"Les travaux sont dans : {TRAVAUX}", "ok")
+    return redirect(url_for("prof"))
 
 
 @app.post("/prof/message")

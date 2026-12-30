@@ -12,14 +12,15 @@ Elle se lance **sur le PC du professeur** (Windows 10 ou 11). Les élèves utili
 4. La première fois sur un PC, Windows demande une autorisation pour le pare-feu : cliquez sur **Oui**. Il faut un compte administrateur.
 5. La page du professeur s'ouvre toute seule. Choisissez votre mot de passe.
 
-Internet n'est pas nécessaire. Le dossier contient tout : pour changer de PC, déplacez le dossier entier avec `donnees`.
+Internet n'est pas nécessaire. Le dossier contient tout : pour changer de PC, déplacez le dossier `ClasseReseau` entier.
 
 ## Installer une nouvelle version
 
 1. Fermez la fenêtre `lancer.bat`.
-2. Copiez le dossier `donnees` ailleurs, comme sauvegarde.
-3. Copiez les nouveaux fichiers par-dessus les anciens et acceptez de les remplacer. **Ne supprimez pas `donnees`.**
-   Autre possibilité : extrayez la nouvelle version ailleurs et copiez-y votre dossier `donnees`.
+2. Copiez les dossiers `donnees` et `Travaux` ailleurs, comme sauvegarde.
+3. Copiez les nouveaux fichiers par-dessus les anciens et acceptez de les remplacer. **Ne supprimez ni `donnees` ni `Travaux`.**
+   Autre possibilité : extrayez la nouvelle version ailleurs et copiez-y vos dossiers `donnees` et `Travaux`.
+   Avant la version 9, il n'y a que `donnees` : les travaux qu'il contient sont déplacés dans `Travaux` au démarrage.
 4. Relancez `lancer.bat` : vos fichiers, devoirs et travaux sont conservés.
 
 ## Préparer les classes
@@ -54,6 +55,8 @@ Ensuite, le bouton « Couper Internet pour les élèves » agit sur tous les pos
 3. **Partager** : choisissez les fichiers et la classe.
 4. **Demander un travail** : créez un devoir, les élèves y déposent leurs fichiers.
 5. **Récupérer** : « Voir les travaux », puis « Tout récupérer (ZIP) ».
+   Les fichiers sont aussi rangés tout seuls à côté de `lancer.bat`, dans `Travaux` : un dossier par classe, puis un par devoir.
+   Ne renommez pas et ne déplacez pas ces fichiers : faites une copie si vous voulez les modifier.
 6. **Noter** : écrivez la note sur 20 et la remarque, puis « Enregistrer les notes ». Dans un binôme, chaque élève a sa note.
 7. **Envoyer un message** : il s'affiche chez les élèves en 5 secondes environ. Pensez à l'effacer ensuite.
 8. **Carnet de notes** : « Élèves et notes », puis « Carnet de notes (Excel) ».
@@ -122,11 +125,11 @@ Les quatre types peuvent se trouver dans le même quiz : voir `exemples/quiz_alg
 - Un nouveau dépôt n'écrase jamais l'ancien : il devient `_v2`, `_v3`, etc.
 - Les élèves ne peuvent pas déposer de `.exe` ni de fichiers Office avec macros.
 - Pour une application, le navigateur peut afficher un avertissement : l'élève choisit « Conserver ». L'installer peut demander un compte administrateur.
-- Tout est dans le dossier `donnees` : copiez-le pour faire une sauvegarde. Il contient les noms et les notes des élèves, ne le publiez pas.
+- Pour faire une sauvegarde, copiez `Travaux` (les travaux) et `donnees` (élèves, notes, quiz, fichiers partagés). Ils contiennent des noms et des notes : ne les publiez pas.
 
 ## « did not find executable at ... python.exe » ?
 
-Vous avez lancé l'ancien dossier `classe-reseau`, préparé sur un autre PC. Extrayez `ClasseReseau-portable.zip`, copiez-y votre dossier `donnees`, puis lancez le `lancer.bat` du dossier `ClasseReseau`.
+Vous avez lancé l'ancien dossier `classe-reseau`, préparé sur un autre PC. Extrayez `ClasseReseau-portable.zip`, copiez-y vos dossiers `donnees` et `Travaux` (s'il existe), puis lancez le `lancer.bat` du dossier `ClasseReseau`.
 
 ## Un élève n'arrive pas à ouvrir la page ?
 
